@@ -2,7 +2,6 @@
 
 import { useEffect } from "react"
 import { useApp, pub } from "@/lib/app-state"
-import { store } from "@/lib/store"
 import { startInstall } from "@/lib/install"
 import { InstallButton } from "./InstallButton"
 import { PlansDialog } from "./PlansDialog"
@@ -33,24 +32,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     useApp.getState().openPlans()
   }, [me?.signedIn])
 
-  // Back from Dodo's checkout (?subscription_id=…&status=…): apply it, say so, tidy the address.
+  // A plan bought in another tab shows as soon as the studio is looked at again.
   useEffect(() => {
-    if (!me?.signedIn) return
-    const url = new URL(window.location.href)
-    const sub = url.searchParams.get("subscription_id")
-    if (!sub) return
-    for (const k of ["subscription_id", "status", "payment_id", "email", "license_key"]) url.searchParams.delete(k)
-    window.history.replaceState(null, "", url.pathname + (url.search === "?" ? "" : url.search) + url.hash)
-    const { toast } = useApp.getState()
-    store
-      .syncCheckout(sub)
-      .then(({ status }) => {
-        if (status === "active") toast("You're on Art Pro. Your 1,000 monthly AI credits are ready.", "ok")
-        else toast("The payment didn't go through. Nothing was charged; you can try again from See plans.", "error")
-        loadMe()
-      })
-      .catch(() => toast("Couldn't confirm the payment yet. If you paid, Pro switches on within a minute.", "info"))
-  }, [me?.signedIn, loadMe])
+    const seen = () => { if (document.visibilityState === "visible") loadMe() }
+    document.addEventListener("visibilitychange", seen)
+    return () => document.removeEventListener("visibilitychange", seen)
+  }, [loadMe])
 
   if (meError) return <Centered title="Can't reach Jabrod" body={meError} action={<button className="btn-primary" onClick={() => loadMe()}>Try again</button>} />
   if (!me) return <Loading />

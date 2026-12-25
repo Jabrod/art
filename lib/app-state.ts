@@ -62,7 +62,8 @@ export const useApp = create<AppState>((set, get) => ({
     try {
       set({ me: await store.me(), meError: null })
     } catch (error) {
-      set({ meError: error instanceof Error ? error.message : "Couldn't reach Jabrod." })
+      // a refresh that fails keeps the studio as it is
+      if (!get().me) set({ meError: error instanceof Error ? error.message : "Couldn't reach Jabrod." })
     }
   },
   loadModels: async () => {

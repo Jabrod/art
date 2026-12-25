@@ -144,7 +144,7 @@ export function Sidebar() {
           <div className="rounded-2xl border border-[var(--line)] bg-ink/[0.02] p-3">
             <button onClick={() => openPlans()} className="-m-1 flex w-[calc(100%+8px)] items-center justify-between rounded-lg p-1 text-left hover:bg-ink/[0.03]" title="See plans">
               <span className="flex items-center gap-1.5 text-[13px] text-ink/85">
-                <Sparkles className="size-3.5 text-ink/60" /> {credits.pro ? "Art Pro" : "Free plan"}
+                <Sparkles className="size-3.5 text-ink/60" /> {credits.plan ?? (credits.pro ? "Paid" : "Free")} plan
               </span>
               <span className="font-mono text-[11px] text-[var(--faint)]">
                 {credits.left}/{credits.limit}
