@@ -6,6 +6,7 @@ import { useApp } from "@/lib/app-state"
 import { appsOn, useApps } from "@/lib/apps"
 import { FILE_LIMITS, readFile } from "@/lib/attach"
 import { ready, SKILL_LIMITS, type Skill } from "@/lib/skills"
+import { partText, type Part } from "@/lib/pick"
 import type { ChatFeature, ChatFile, MessageExtras } from "@/lib/store"
 import type { Attachment, Extras } from "./Attach"
 
@@ -58,12 +59,21 @@ export function useExtras(vision: boolean | undefined, model: string | undefined
             change((cur) => cur.map((a) => (a.id === id ? { ...a, files } : a)))
           } catch (e) {
             onDetach(id)
-            toast(e instanceof Error ? e.message : `${file.name} couldn't be read.`, "error")
+            toast(e instanceof Error && !(e instanceof TypeError || e instanceof RangeError) ? e.message : `${file.name} couldn't be read.`, "error")
           }
         }),
       )
     },
     [change, onDetach, toast],
+  )
+
+  /** A part picked from a page goes with the message as a short text. */
+  const onPart = useCallback(
+    (p: Part, of: string) => {
+      if (now.current.reduce((n, a) => n + (a.files?.length ?? 1), 0) >= FILE_LIMITS.files) return toast(`A message takes ${FILE_LIMITS.files} files.`, "error")
+      change((cur) => [...cur, { id: crypto.randomUUID(), name: p.name, part: true, files: [{ kind: "text", name: p.name, text: partText(p, of) }] }])
+    },
+    [change, toast],
   )
 
   const onSkill = useCallback(
@@ -104,5 +114,5 @@ export function useExtras(vision: boolean | undefined, model: string | undefined
     for (const a of attached) if (a.preview) URL.revokeObjectURL(a.preview)
     change(() => [])
   }
-  return { extras, take, clear, restore: (list: Attachment[]) => change((cur) => (cur.length ? cur : list.map((a) => ({ ...a, preview: undefined })))), open, setOpen }
+  return { extras, onPart, take, clear, restore: (list: Attachment[]) => change((cur) => (cur.length ? cur : list.map((a) => ({ ...a, preview: undefined })))), open, setOpen }
 }

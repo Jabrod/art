@@ -2,11 +2,12 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useEffect, useMemo, useState } from "react"
-import { AudioLines, Clapperboard, Image as ImageIcon, Library, LayoutGrid, LogOut, Plus, Scissors, PanelLeftClose, PanelLeftOpen, Search, Trash2 } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { AudioLines, Clapperboard, Image as ImageIcon, Library, LayoutGrid, LogOut, Plus, Scissors, PanelLeftClose, PanelLeftOpen, Pencil, Search, Trash2 } from "lucide-react"
 import { useApp } from "@/lib/app-state"
 import { InstallButton } from "./InstallButton"
-import { store } from "@/lib/store"
+import { findChats } from "@/lib/find-chats"
+import { store, type Chat } from "@/lib/store"
 import { dropChat, loadChat } from "@/lib/kept"
 import { morph, usePresence } from "@/lib/motion"
 import { isPaid } from "@/lib/maker"
@@ -87,16 +88,35 @@ const isAt = (pathname: string, href: string) => pathname.startsWith(href) || (h
 
 function Panel({ className, onClose, drawer }: { className: string; onClose: () => void; drawer?: boolean }) {
   const pathname = usePathname()
-  const router = useRouter()
   const me = useApp((s) => s.me)
   const chats = useApp((s) => s.chats)
-  const { removeChat, toast, newChat, openPlans, setDrawer } = useApp.getState()
+  const { newChat, openPlans, setDrawer } = useApp.getState()
   const [q, setQ] = useState("")
   const [searching, setSearching] = useState(false)
+  /** what the server found, by words inside messages too */
+  const [found, setFound] = useState<{ q: string; chats: Chat[] } | null>(null)
+  const words = searching ? q.trim() : ""
+
+  useEffect(() => {
+    if (words.length < 2) return
+    let live = true
+    const t = setTimeout(() => {
+      store.listChats({ q: words }).then(
+        (chats) => live && setFound({ q: words, chats }),
+        // titles still match
+        () => live && setFound({ q: words, chats: [] }),
+      )
+    }, 250)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [words])
+  const gone = useCallback((id: string) => setFound((f) => f && { ...f, chats: f.chats.filter((c) => c.id !== id) }), [])
 
   const groups = useMemo(() => {
     const day = groupByDay(chats)
-    const list = q ? chats.filter((c) => c.title.toLowerCase().includes(q.toLowerCase())) : chats
+    const list = findChats(chats, words, found)
     const out: { label: string; items: typeof chats }[] = []
     for (const c of list) {
       const label = day(c.updatedAt)
@@ -105,7 +125,7 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
       else out.push({ label, items: [c] })
     }
     return out
-  }, [chats, q])
+  }, [chats, words, found])
 
   const at = NAV.findIndex((n) => isAt(pathname, n.href))
   const credits = me?.credits
@@ -119,7 +139,10 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
           <Logo />
         </Link>
         <div className="flex items-center">
-          <button onClick={() => setSearching((s) => !s)} className="icon-btn" aria-label="Search chats" title="Search chats" aria-expanded={searching}>
+          <button onClick={() => {
+              setQ("")
+              setSearching((s) => !s)
+            }} className="icon-btn" aria-label="Search chats" title="Search chats" aria-expanded={searching}>
             <Search className="size-4" />
           </button>
           {drawer ? (
@@ -135,7 +158,17 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
       {searching && (
         <div className="rise relative px-3 pb-2">
           {q && <Close small label="Clear search" className="!absolute right-4 top-1" onClick={() => setQ("")} />}
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats" aria-label="Search chats" className="field h-9 w-full pr-9 text-sm" />
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return
+              e.stopPropagation()
+              if (q) setQ("")
+              else setSearching(false)
+            }}
+            placeholder="Search chats" aria-label="Search chats" className="field h-9 w-full pr-9 text-sm" />
         </div>
       )}
 
@@ -164,38 +197,13 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
         })}
       </nav>
 
-      <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-3 pb-3 scroll-thin">
+      <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-3 pb-3 scroll-thin" aria-busy={words.length > 1 && found?.q !== words}>
+        {words && groups.length === 0 && (words.length < 2 || found?.q === words) && <p className="px-3 pt-2 text-[13.5px] text-[var(--muted)]" role="status">No chats found</p>}
         {groups.map((g) => (
           <div key={g.label} className="mb-3">
             <p className="label px-3 pb-1 pt-2">{g.label}</p>
             {g.items.map((c) => (
-              <div key={c.id} className="group relative">
-                <Link href={`/c/${c.id}`} onPointerEnter={() => loadChat(c.id).catch(() => undefined)} className={`block truncate rounded-xl py-2 pl-3 pr-8 text-[13.5px] transition-colors ${pathname === `/c/${c.id}` ? "bg-paper-3 font-medium text-ink" : "text-ink/85 hover:bg-ink/[0.07] hover:text-ink"}`}>
-                  {c.title}
-                </Link>
-                <button
-                  onClick={async () => {
-                    if (!confirm(`Delete "${c.title}"? Its messages are deleted too.`)) return
-                    try {
-                      await store.deleteChat(c.id)
-                      removeChat(c.id)
-                      dropChat(c.id)
-                      useMaking.getState().forget(c.id)
-                      localStorage.removeItem(`jabrod-art:edits:${c.id}`)
-                      if (pathname === `/c/${c.id}`) {
-                        newChat()
-                        router.push("/")
-                      }
-                    } catch (e) {
-                      toast(e instanceof Error ? e.message : "Couldn't delete the chat.", "error")
-                    }
-                  }}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[var(--faint)] opacity-0 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  aria-label={`Delete ${c.title}`}
-                >
-                  <Trash2 className="size-3.5" />
-                </button>
-              </div>
+              <ChatRow key={c.id} chat={c} on={pathname === `/c/${c.id}`} onGone={gone} />
             ))}
           </div>
         ))}
@@ -231,5 +239,88 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
         </div>
       </div>
     </aside>
+  )
+}
+
+/** One chat: its link, and on hover, focus or touch a pencil and a bin. */
+function ChatRow({ chat: c, on, onGone }: { chat: Chat; on: boolean; onGone: (id: string) => void }) {
+  const router = useRouter()
+  const { removeChat, patchChat, toast, newChat } = useApp.getState()
+  const [name, setName] = useState<string | null>(null)
+  const row = useRef<HTMLDivElement>(null)
+
+  /** `back` puts the focus on the chat again, when the keyboard ended it */
+  const end = (back?: boolean) => {
+    setName(null)
+    if (back) requestAnimationFrame(() => row.current?.querySelector("a")?.focus())
+  }
+  const save = async (back?: boolean) => {
+    if (name === null) return
+    const title = name.replace(/\s+/g, " ").trim()
+    end(back)
+    if (!title || title === c.title) return
+    patchChat(c.id, { title })
+    try {
+      await store.updateChat(c.id, { title })
+    } catch (e) {
+      patchChat(c.id, { title: c.title })
+      toast(e instanceof Error ? e.message : "Couldn't rename the chat.", "error")
+    }
+  }
+  const remove = async () => {
+    if (!confirm(`Delete "${c.title}"? Its messages are deleted too.`)) return
+    try {
+      await store.deleteChat(c.id)
+      removeChat(c.id)
+      onGone(c.id)
+      dropChat(c.id)
+      useMaking.getState().forget(c.id)
+      localStorage.removeItem(`jabrod-art:edits:${c.id}`)
+      if (on) {
+        newChat()
+        router.push("/")
+      }
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't delete the chat.", "error")
+    }
+  }
+
+  if (name !== null)
+    return (
+      <input
+        autoFocus
+        value={name}
+        maxLength={120}
+        aria-label={`New name for ${c.title}`}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => save()}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (e.key === "Enter") save(true)
+          if (e.key === "Escape") {
+            e.stopPropagation()
+            end(true)
+          }
+        }}
+        className="field h-9 w-full text-[13.5px]"
+      />
+    )
+
+  const button = "rounded-lg p-1.5 text-[var(--faint)] transition-colors hover:bg-ink/10 hover:text-ink"
+  return (
+    <div ref={row} className="group relative">
+      <Link href={`/c/${c.id}`} title={c.title} onPointerEnter={() => loadChat(c.id).catch(() => undefined)} className={`block truncate rounded-xl py-2 pl-3 pr-3 text-[13.5px] transition-colors group-focus-within:pr-[66px] group-hover:pr-[66px] pointer-coarse:pr-[66px] ${on ? "bg-paper-3 font-medium text-ink" : "text-ink/85 hover:bg-ink/[0.07] hover:text-ink"}`}>
+        {c.title}
+      </Link>
+      <span className="absolute right-1.5 top-1/2 flex -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+        <button type="button" onClick={() => setName(c.title)} className={button} aria-label={`Rename ${c.title}`} title="Rename">
+          <Pencil className="size-3.5" />
+        </button>
+        <button type="button" onClick={remove} className={button} aria-label={`Delete ${c.title}`} title="Delete">
+          <Trash2 className="size-3.5" />
+        </button>
+      </span>
+    </div>
   )
 }

@@ -1,77 +1,186 @@
 "use client"
 
-/** What the assistant did on the way to a reply, and what it needs a yes for. */
+/**
+ * The work behind a reply: one line that says what is happening now, which opens to the plan and every step with its
+ * result; and the card that asks before something changes in a connected app.
+ */
 import { useState } from "react"
-import { Blocks, Check, Globe, ImageIcon, Link2, Loader2, X } from "lucide-react"
-import type { Ask, Step } from "@/lib/store"
+import { Check, ChevronRight, Loader2, X } from "lucide-react"
+import type { Ask, PlanPart, Step } from "@/lib/store"
 
-const ICON = { search: Globe, read: Link2, image: ImageIcon, app: Blocks }
+export type LogTool = Step["tool"] | "file" | "run" | "think"
+export interface LogStep extends Omit<Step, "tool"> {
+  tool: LogTool
+  /** opens what the step made */
+  open?: () => void
+}
 
-export function Steps({ steps, live }: { steps: Step[]; live: boolean }) {
+const VERB: Record<LogTool, [now: string, done: string]> = {
+  search: ["Searching", "Searched"],
+  read: ["Reading", "Read"],
+  image: ["Making a picture of", "Made a picture of"],
+  app: ["Using", "Used"],
+  file: ["Writing", "Wrote"],
+  run: ["Running", "Ran"],
+  think: ["Thinking", "Thought"],
+}
+const verb = (s: LogStep) => (VERB[s.tool] ?? VERB.app)[s.state === "run" ? 0 : 1]
+
+function Dot({ state }: { state: Step["state"] }) {
+  if (state === "run") return <Loader2 className="size-3.5 animate-spin text-blue" />
+  if (state === "failed") return <X className="size-3.5 text-act" />
+  return <Check className="size-3.5 text-blue" />
+}
+
+function Row({ s }: { s: LogStep }) {
+  const inside = (
+    <>
+      <span className="grid size-4 shrink-0 place-items-center self-center">
+        <Dot state={s.state} />
+      </span>
+      <span className="min-w-0 flex-1 truncate">
+        {verb(s)} <span className="font-medium text-ink">{s.text}</span>
+      </span>
+      {s.detail && <span className={`max-w-[45%] shrink-0 truncate ${s.state === "failed" ? "text-act" : "text-[var(--faint)]"}`}>{s.detail}</span>}
+    </>
+  )
+  const look = "flex w-full items-baseline gap-2 rounded-lg px-1.5 py-1 text-left text-[13.5px] text-[var(--muted)]"
+  if (s.url && !s.open)
+    return (
+      <a href={s.url} target="_blank" rel="noreferrer noopener" className={`${look} transition-colors hover:bg-ink/[0.07]`}>
+        {inside}
+      </a>
+    )
+  if (s.open)
+    return (
+      <button type="button" onClick={s.open} className={`${look} transition-colors hover:bg-ink/[0.07]`}>
+        {inside}
+      </button>
+    )
+  return <div className={look}>{inside}</div>
+}
+
+export function Work({ steps, plan, live, writing, waiting }: { steps: LogStep[]; plan?: PlanPart[]; /** the reply is still coming */ live: boolean; /** and has words in it */ writing: boolean; /** for a yes or no */ waiting: boolean }) {
+  const [open, setOpen] = useState(false)
+  const now = [...steps].reverse().find((s) => s.state === "run")
+  const active = live && (Boolean(now) || !writing)
+  if (!steps.length && !plan?.length)
+    return active ? (
+      <p role="status" className="flex h-8 items-center gap-2 text-[14.5px]">
+        <Loader2 className="size-4 animate-spin text-blue" /> <span className="shimmer">Thinking</span>
+      </p>
+    ) : null
+  const failed = steps.filter((s) => s.state === "failed").length
+  const part = plan?.findIndex((p) => p.status === "in_progress") ?? -1
+  const label = active ? (now ? `${verb(now)} ${now.text}` : "Thinking") : waiting ? "Waiting for your yes" : steps.length ? `${steps.length} ${steps.length === 1 ? "step" : "steps"}${failed ? `, ${failed} failed` : ""}` : "Plan"
   return (
-    <ul className="mb-3 flex flex-wrap gap-1.5" aria-label="Done on the way">
-      {steps.map((s, i) => {
-        const Icon = ICON[s.tool] ?? Blocks
-        const now = live && i === steps.length - 1
-        const inside = (
-          <>
-            {now ? <Loader2 className="size-3.5 shrink-0 animate-spin" /> : <Icon className="size-3.5 shrink-0" />}
-            <span className="truncate">{s.text}</span>
-          </>
-        )
-        const look = "pop inline-flex h-8 max-w-72 items-center gap-1.5 rounded-lg bg-blue/12 px-2.5 text-[13px] text-blue"
-        return (
-          <li key={i} className="max-w-full">
-            {s.url ? (
-              <a href={s.url} target="_blank" rel="noreferrer" className={`${look} transition-colors hover:bg-blue/20`}>
-                {inside}
-              </a>
-            ) : (
-              <span className={look}>{inside}</span>
-            )}
-          </li>
-        )
-      })}
-    </ul>
+    <div className="mb-3">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="group/work -ml-1.5 flex h-8 max-w-full items-center gap-2 rounded-lg px-1.5 text-left text-[14.5px] text-[var(--muted)] transition-colors hover:bg-ink/[0.07] hover:text-ink">
+        {active ? <Loader2 className="size-4 shrink-0 animate-spin text-blue" /> : waiting ? <span className="mx-1 size-2 shrink-0 rounded-full bg-act" /> : <Check className={`size-4 shrink-0 ${failed ? "text-act" : "text-blue"}`} />}
+        <span role="status" className={`truncate ${active ? "shimmer" : ""}`}>{label}</span>
+        <ChevronRight className={`size-4 shrink-0 transition-transform duration-200 ${open ? "rotate-90" : ""}`} />
+      </button>
+      {active && plan && part >= 0 && !open && (
+        <p key={part} className="rise truncate pl-6 text-[13px] text-[var(--faint)]">
+          {part + 1} of {plan.length}: {plan[part].title}
+        </p>
+      )}
+      {open && (
+        <div className="fade ml-2 mt-1.5 border-l border-[var(--line-strong)] pl-3">
+          {plan && plan.length > 0 && (
+            <ol className="mb-2 space-y-1 px-1.5 text-[13.5px]">
+              {plan.map((p, i) => (
+                <li key={i} className={`flex gap-2 ${p.status === "in_progress" ? "font-medium text-ink" : p.status === "done" ? "text-[var(--faint)]" : "text-[var(--muted)]"}`}>
+                  <span className="grid size-5 shrink-0 place-items-center">{p.status === "done" ? <Check className="size-3.5 text-blue" aria-label="Done" /> : p.status === "in_progress" && live ? <Loader2 className="size-3.5 animate-spin text-blue" aria-label="Now" /> : <span className="tabular-nums">{i + 1}</span>}</span>
+                  <span className={p.status === "skipped" ? "line-through" : ""}>{p.title}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <ul>
+            {steps.map((s) => (
+              <li key={s.id}>
+                <Row s={s} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   )
 }
 
-const words = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v, null, 1))
+const label = (k: string) => {
+  const s = k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase().trim()
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+const value = (v: unknown): string => (typeof v === "string" ? v : typeof v === "boolean" ? (v ? "Yes" : "No") : Array.isArray(v) && v.every((x) => typeof x !== "object") ? v.join(", ") : JSON.stringify(v, null, 1))
+const OUTCOME = { waiting: "", done: "Done", no: "Not done", failed: "Failed" }
 
-export function AskCard({ ask, onAnswer }: { ask: Ask; onAnswer: (allow: boolean) => Promise<void> }) {
+/** Every change one reply wants to make: allowed or refused together, or one by one. */
+export function Asks({ asks, onAnswer }: { asks: Ask[]; onAnswer: (answers: { id: string; allow: boolean }[]) => Promise<void> }) {
   const [busy, setBusy] = useState(false)
-  const answer = async (allow: boolean) => {
+  const open = asks.filter((a) => a.state === "waiting")
+  const many = asks.length > 1
+  const answer = async (list: Ask[], allow: boolean) => {
     setBusy(true)
     try {
-      await onAnswer(allow)
+      await onAnswer(list.map((a) => ({ id: a.id, allow })))
     } finally {
       setBusy(false)
     }
   }
   return (
-    <section aria-label={`${ask.app}: ${ask.tool}`} className="rise my-3 max-w-xl rounded-2xl bg-paper-2 p-4 shadow-[inset_0_0_0_1px_var(--line-strong)]">
-      <h3 className="flex items-center gap-2 text-[15px] font-semibold">
-        <Blocks className="size-4 text-blue" /> {ask.app}: {ask.tool}
-      </h3>
-      <dl className="mt-3 max-h-64 space-y-2 overflow-y-auto text-[14px] leading-5 scroll-thin">
-        {Object.entries(ask.args).map(([k, v]) => (
-          <div key={k} className="grid gap-x-3 sm:grid-cols-[120px_1fr]">
-            <dt className="text-[var(--muted)]">{k}</dt>
-            <dd className="whitespace-pre-wrap break-words text-ink">{words(v)}</dd>
-          </div>
+    <section aria-label="Changes to allow" className="rise my-4 max-w-xl overflow-hidden rounded-2xl bg-paper-2 shadow-[inset_0_0_0_1px_var(--line-strong)]">
+      <h3 className="px-4 pb-2.5 pt-3.5 text-[15px] font-semibold">{open.length ? (many ? `Allow ${open.length} ${open.length === 1 ? "change" : "changes"}?` : "Allow this change?") : many ? "Changes" : "Change"}</h3>
+      <ul>
+        {asks.map((a) => (
+          <li key={a.id} className="border-t border-[var(--line)]">
+            <details open={!many || undefined} className="group/ask">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-[14.5px] [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="size-4 shrink-0 text-[var(--faint)] transition-transform group-open/ask:rotate-90" />
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="text-[var(--muted)]">{a.app}</span> <span className="font-medium">{a.tool}</span>
+                </span>
+                {a.state !== "waiting" ? (
+                  <span className={`text-[13px] font-medium ${a.state === "done" ? "text-blue" : a.state === "failed" ? "text-act" : "text-[var(--muted)]"}`}>{OUTCOME[a.state]}</span>
+                ) : (
+                  many && (
+                    <>
+                      <button type="button" className="icon-btn" disabled={busy} aria-label={`Allow ${a.tool}`} title="Allow" onClick={(e) => (e.preventDefault(), answer([a], true))}>
+                        <Check className="size-4 text-blue" />
+                      </button>
+                      <button type="button" className="icon-btn" disabled={busy} aria-label={`Refuse ${a.tool}`} title="Refuse" onClick={(e) => (e.preventDefault(), answer([a], false))}>
+                        <X className="size-4" />
+                      </button>
+                    </>
+                  )
+                )}
+              </summary>
+              <dl className="max-h-64 space-y-2 overflow-y-auto px-4 pb-4 pl-10 text-[14px] leading-5 scroll-thin">
+                {Object.entries(a.args)
+                  .filter(([, v]) => v !== "" && v != null)
+                  .map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="text-[12.5px] text-[var(--faint)]">{label(k)}</dt>
+                      <dd className="whitespace-pre-wrap break-words text-ink">{value(v)}</dd>
+                    </div>
+                  ))}
+                {a.state === "failed" && a.result && <p className="text-act">{a.result}</p>}
+              </dl>
+            </details>
+          </li>
         ))}
-      </dl>
-      {ask.state === "waiting" ? (
-        <div className="mt-4 flex gap-2">
-          <button type="button" className="btn-primary !h-9" disabled={busy} onClick={() => answer(true)}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Allow
+      </ul>
+      {open.length > 0 && (
+        <div className="flex gap-2 border-t border-[var(--line)] p-3">
+          <button type="button" className="btn-primary !h-9" disabled={busy} onClick={() => answer(open, true)}>
+            {busy && <Loader2 className="size-4 animate-spin" />} {open.length > 1 ? "Allow all" : "Allow"}
           </button>
-          <button type="button" className="btn-ghost !h-9" disabled={busy} onClick={() => answer(false)}>
-            <X className="size-4" /> Don&apos;t
+          <button type="button" className="btn-ghost !h-9" disabled={busy} onClick={() => answer(open, false)}>
+            {open.length > 1 ? "Refuse all" : "Refuse"}
           </button>
         </div>
-      ) : (
-        <p className={`mt-3 text-[14px] font-medium ${ask.state === "done" ? "text-blue" : "text-[var(--muted)]"}`}>{ask.state === "done" ? "Done" : ask.state === "no" ? "Not done" : `It didn't work. ${ask.result ?? ""}`}</p>
       )}
     </section>
   )

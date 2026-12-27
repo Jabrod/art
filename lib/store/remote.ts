@@ -136,6 +136,8 @@ export const remoteStore: BoardStore = {
   disconnectApp: async (id) => {
     await call(`/apps/${id}`, { method: "DELETE" })
   },
+  transcribe: (wav) => call("/transcribe", { method: "POST", body: wav, headers: { "content-type": "audio/wav" } }),
+  openPage: (url) => call(`/page?url=${encodeURIComponent(url)}`),
   listSkills: async () => (await call<{ skills: MarketSkill[] }>("/skills")).skills,
   skillText: async (id) => (await call<{ text: string }>(`/skills/${id.split("/").map(encodeURIComponent).join("/")}`)).text,
   sendMessage: async (chatId, content, model, onDelta, signal, options, on) => {

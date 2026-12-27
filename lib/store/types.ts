@@ -99,7 +99,7 @@ export interface ChatOptions {
 }
 
 /** What a chat message can carry besides words. The studio shows a control only for what the API says it takes. */
-export type ChatFeature = "files" | "skills" | "search" | "edit" | "tools" | "apps"
+export type ChatFeature = "files" | "skills" | "search" | "edit" | "tools" | "apps" | "transcribe" | "browser"
 
 /** The text of a document, or a picture from the Library. */
 export type ChatFile = { kind: "text"; name: string; text?: string; /** only the first part of it */ cut?: boolean } | { kind: "image"; name: string; assetId?: string; url?: string }
@@ -112,14 +112,29 @@ export interface MessageExtras extends ChatOptions {
   apps?: string[]
   /** An earlier message of the person's that this one takes the place of, with all that followed. Files and skills left out stay as they were. */
   replace?: string
+  /** Carry on with the last reply: no message of the person's goes with it. */
+  go?: boolean
 }
 
 /** Something the assistant did on its way to a reply. */
 export interface Step {
+  id: string
   tool: "search" | "read" | "image" | "app"
+  /** what it is about: the search, the page, the app's action */
   text: string
   url?: string
+  state: "run" | "done" | "failed"
+  /** its result in a few words */
+  detail?: string
 }
+
+export interface PlanPart {
+  title: string
+  status: "pending" | "in_progress" | "done" | "skipped"
+}
+
+/** Why a reply stopped before it was finished. */
+export type EndedBy = "steps" | "time" | "credits" | "length"
 
 /** Something it wants to change in a connected app. Nothing happens until the person allows it. */
 export interface Ask {
@@ -132,7 +147,7 @@ export interface Ask {
 }
 
 /** What arrives between the words of a reply. */
-export type ChatEvent = { step: Step } | { ask: Ask } | { asset: LibraryAsset }
+export type ChatEvent = { step: Step } | { ask: Ask } | { asset: LibraryAsset } | { plan: PlanPart[] } | { end: EndedBy }
 
 export interface ConnectedApp {
   id: string
@@ -222,6 +237,8 @@ export interface ChatMessage {
   search?: boolean
   steps?: Step[]
   asks?: Ask[]
+  plan?: PlanPart[]
+  end?: EndedBy
   assets?: LibraryAsset[]
   /** the server's id, for a message sent while this chat was open */
   saved?: string
@@ -262,6 +279,10 @@ export interface BoardStore {
   getChat(id: string): Promise<{ chat: Chat; messages: ChatMessage[] }>
   updateChat(id: string, change: { title?: string; model?: string }): Promise<Chat>
   deleteChat(id: string): Promise<void>
+  /** What is said in a piece of sound (WAV, one channel, 16 kHz, up to 4 MB), with times in seconds. */
+  transcribe(wav: Blob): Promise<{ text: string; segments: { text: string; start: number; end: number }[] }>
+  /** A web page for the browser beside the chat, with its scripts taken out. */
+  openPage(url: string): Promise<{ url: string; title: string; html: string; /** what its links start from, when it says so itself */ base?: string }>
   listSkills(): Promise<MarketSkill[]>
   skillText(id: string): Promise<string>
   /** Sends a message and streams the reply into onDelta. Resolves with the chat's title. onSaved gets the message's id. */

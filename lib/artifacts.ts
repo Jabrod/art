@@ -2,8 +2,10 @@
  * Artifacts: the pages, drawings, apps, programs and documents the assistant writes in a chat.
  * They are the reply's own fenced code blocks, so any model works and old chats have them too.
  * A block becomes an artifact when it can run or be shown, or is long enough to want its own space.
+ * Files with a path (```tsx tip-splitter/src/App.tsx) that share a folder make one project across the whole chat: gather().
+ * lib/project.ts runs a project and packs it.
  */
-export type ArtifactView = "html" | "svg" | "react" | "script" | "python" | "markdown" | "table" | "slides"
+export type ArtifactView = "html" | "svg" | "react" | "script" | "python" | "markdown" | "table" | "slides" | "project"
 
 export interface Artifact {
   id: string
@@ -18,6 +20,27 @@ export interface Artifact {
   ext: string
   /** a page's styles and scripts, when the reply wrote them as separate blocks */
   parts?: Part[]
+  /** its place in a project, and the project's folder; no folder = the reply didn't name one */
+  path?: string
+  folder?: string
+  /** worth showing only as part of a project */
+  loose?: boolean
+  /** a project's files, newest version of each, and the path written last */
+  files?: ProjectFile[]
+  last?: string
+  /** a project that a browser can run */
+  runs?: boolean
+  /** the line of the reply it starts on, from 1 */
+  line?: number
+}
+
+export interface ProjectFile {
+  path: string
+  lang: string
+  code: string
+  complete: boolean
+  /** names this version of the file, for the person's own edits */
+  key: string
 }
 
 export type Part = Pick<Artifact, "lang" | "code">
@@ -84,9 +107,56 @@ function titleOf(lang: string, meta: string, code: string) {
   return LANGS[lang]?.name ?? "Code"
 }
 
+// ── Paths ───────────────────────────────────────────────────────────────────────
+
+const NAMED = /^(Dockerfile|Makefile|Procfile|LICENSE|\.(gitignore|env\.example|dockerignore|npmrc|nvmrc|prettierrc|eslintrc))$/
+const STEP = "[\\w@.()\\[\\]$+-]+"
+const PATH = new RegExp(`^(?:\\./)?(${STEP}(?:/${STEP})*)$`)
+const asPath = (t: string | undefined) => {
+  const p = t && PATH.exec(t)?.[1]
+  if (!p || p.split("/").includes("..")) return undefined
+  const name = p.split("/").pop()!
+  return NAMED.test(name) || /\.[A-Za-z]\w{0,9}$/.test(name) ? p : undefined
+}
+
+/** The path a block names: after its language, joined to it, as title= or filename=, or in a comment on its first line. */
+export function pathOf(label: string, meta: string, code: string): string | undefined {
+  const joined = /^[\w+#-]*:(.+)$/.exec(label)?.[1]
+  const named = /(?:title|filename|file|path)=["']?([^"'\s}]+)/.exec(meta)?.[1]
+  const comment = /^\s*(?:\/\/|\/\*|<!--)\s*([^\s*]+\/[^\s*]+)\s*(?:\*\/|-->)?\s*(?:\n|$)/.exec(code)?.[1]
+  return asPath(joined) ?? asPath(named) ?? asPath(meta.trim().split(/\s+/)[0]?.replace(/^:/, "")) ?? (label.includes("/") ? asPath(label) : undefined) ?? asPath(comment)
+}
+
+/** Folders a project has inside it, so a path that starts with one doesn't name the project. */
+const INSIDE = new Set(["src", "app", "components", "public", "lib", "styles", "pages", "hooks", "utils", "assets", "server", "client", "frontend", "backend", "api", "tests", "test"])
+
+/** Which project and place each path of one reply means. "" = a project the reply didn't name. Bare names join the files beside them. */
+export function placesOf(raw: string[]): Map<string, { folder: string; path: string }> {
+  const out = new Map<string, { folder: string; path: string }>()
+  const split = (p: string) => {
+    const [first, ...rest] = p.split("/")
+    const own = rest.length > 0 && (!INSIDE.has(first) || (first === "app" && (INSIDE.has(rest[0]) || /^(package\.json|index\.html)$/.test(rest[0]))))
+    return own ? { folder: first, path: rest.join("/") } : { folder: "", path: p }
+  }
+  const deep = raw.filter((p) => p.includes("/"))
+  if (!deep.length) return out
+  const folders = [...new Set(deep.map((p) => split(p).folder).filter(Boolean))]
+  for (const p of raw) {
+    const at = split(p)
+    out.set(p, !at.folder && folders.length === 1 ? { folder: folders[0], path: p } : at)
+  }
+  return out
+}
+
+const BY_EXT: Record<string, string> = { mjs: "js", cjs: "js", htm: "html", yml: "yaml", toml: "toml", txt: "text" }
+const langOf = (lang: string, path?: string) => {
+  const ext = path && /\.(\w+)$/.exec(path)?.[1].toLowerCase()
+  return ext ? (BY_EXT[ext] ?? ext) : lang
+}
+
 /** One code block as an artifact, or null when it belongs in the reply as it is. */
 export function artifactOf(label: string, meta: string, code: string, complete = true): Omit<Artifact, "id" | "messageId"> | null {
-  let lang = label.toLowerCase()
+  let lang = /^[\w+#.-]*/.exec(label)![0].toLowerCase()
   if (lang === "prompt" || !code.trim()) return null
   // unlabelled or xml blocks that are plainly a page or a drawing
   if (["", "xml", "text"].includes(lang)) {
@@ -103,11 +173,13 @@ export function artifactOf(label: string, meta: string, code: string, complete =
 /** Every artifact in one reply, in order. */
 export function artifactsIn(messageId: string, text: string): Artifact[] {
   const out: Artifact[] = []
+  const raw = new Map<Artifact, string>()
   const parts: Part[] = []
   const lines = text.split("\n")
   for (let i = 0; i < lines.length; i++) {
-    const open = /^ {0,3}(`{3,}|~{3,})\s*([\w+#.-]*)(.*)$/.exec(lines[i])
+    const open = /^ {0,3}(`{3,}|~{3,})\s*(\S*)(.*)$/.exec(lines[i])
     if (!open) continue
+    const line = i + 1
     const fence = open[1]
     const body: string[] = []
     let closed = false
@@ -119,26 +191,153 @@ export function artifactsIn(messageId: string, text: string): Artifact[] {
       }
       body.push(lines[i])
     }
-    const lang = open[2].toLowerCase()
+    // a fence with ` in its info is a line of text
+    if (open[2].includes("`") || open[3].includes("`")) continue
+    const lang = /^[\w+#.-]*/.exec(open[2])![0].toLowerCase()
     if (["css", "js", "javascript"].includes(lang)) parts.push({ lang, code: body.join("\n") })
-    const a = artifactOf(open[2], open[3], body.join("\n"), closed)
-    if (a) out.push({ ...a, id: `${messageId}:${out.length}`, messageId })
+    const code = body.join("\n")
+    const a = artifactOf(open[2], open[3], code, closed)
+    const path = lang === "prompt" ? undefined : pathOf(open[2], open[3], code)
+    if (!a && !path) continue
+    const made = a ?? { lang: langOf(lang, path), title: path!.split("/").pop()!, code, complete: closed, ext: langOf(lang, path), loose: true }
+    const one = { ...made, id: `${messageId}:${out.length}`, messageId, line }
+    if (path) raw.set(one, path)
+    out.push(one)
   }
+  const places = placesOf([...raw.values()])
+  for (const [a, p] of raw) Object.assign(a, places.get(p))
+  for (let i = out.length - 1; i >= 0; i--) if (out[i].loose && !out[i].path) out.splice(i, 1)
   // A page that asks for its own files gets them, and its script doesn't run without the page.
-  const linked = out.filter((a) => a.view === "html" && (a.code.match(LOCAL_LINK) || a.code.match(LOCAL_SCRIPT)))
+  const linked = out.filter((a) => !a.path && a.view === "html" && (a.code.match(LOCAL_LINK) || a.code.match(LOCAL_SCRIPT)))
   if (linked.length) {
     for (const a of linked) a.parts = parts
-    for (const a of out) if (a.view === "script") a.view = undefined
+    for (const a of out) if (!a.path && a.view === "script") a.view = undefined
   }
   return out
 }
 
+// ── Projects ────────────────────────────────────────────────────────────────────
+
+/** Where a browser starts a project: a page, a script, or a component to put on an empty page. `root` is the folder that holds it. */
+export interface Entry {
+  root: string
+  html?: string
+  script?: string
+  component?: string
+}
+
+const depth = (p: string) => p.split("/").length
+export function entryOf(files: Record<string, string>): Entry | null {
+  const first = (re: RegExp, ok: (code: string) => boolean = () => true) =>
+    Object.keys(files)
+      .filter((p) => re.test(p) && ok(files[p]))
+      .sort((a, b) => depth(a) - depth(b) || a.length - b.length)[0]
+  const all = Object.keys(files)
+  if (all.some((p) => /(^|\/)package\.json$/.test(p) && /"(next|expo|react-native)"\s*:/.test(files[p]))) return null
+  const at = (p: string) => p.replace(/(?:src\/)?[^/]*$/, "")
+  const pages = /^(?!(?:.*\/)?(?:public|templates|node_modules|dist)\/).*?/.source
+  const html = first(new RegExp(`${pages}(^|/)index\\.html$`)) ?? first(new RegExp(`${pages}\\.html$`))
+  const script = first(/(^|\/)(?:src\/)?(?:main|index)\.(tsx|jsx|ts|js|mjs)$/, (c) => /createRoot|\bdocument\b|ReactDOM/.test(c))
+  const component = first(/(^|\/)(?:src\/)?App\.(tsx|jsx|js)$/, (c) => !/["'](react-native|expo)/.test(c))
+  if (html) return { root: html.replace(/[^/]*$/, ""), html, script, component }
+  if (script) return { root: at(script), script }
+  if (component) return { root: at(component), component }
+  return null
+}
+
+export const projectId = (folder: string) => `project.${folder}`
+
+/** Enough of one to be a project: something that runs, a package, or files in a folder the reply named. */
+export function isProject(own: Artifact[]) {
+  if (own.some((a) => a.path === "package.json" || (a.folder && a.path!.includes("/")))) return true
+  if (own[0]?.folder && new Set(own.map((a) => a.path)).size > 1) return true
+  return entryOf(Object.fromEntries(own.map((a) => [a.path!, a.code]))) !== null
+}
+
+export const plain = (folder: string) => {
+  const words = folder.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_.]+/g, " ").trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * Everything built in a chat, in the order it was last worked on. A file or page is named by its place, so edits survive a
+ * reload; files of one project become one artifact with the newest version of each. `live` is the reply still being written.
+ */
+export function gather(list: Artifact[], live?: string): Artifact[] {
+  const groups = new Map<string, Artifact[]>()
+  const groupOf = new Map<Artifact, string>()
+  let latest = "app"
+  for (const a of list) {
+    if (!a.path) continue
+    const folder = a.folder || latest
+    if (a.folder) latest = a.folder
+    groups.set(folder, [...(groups.get(folder) ?? []), a])
+    groupOf.set(a, folder)
+  }
+  const projects = new Map<string, Artifact>()
+  for (const [folder, own] of groups) {
+    const versions = new Map<string, Artifact[]>()
+    for (const a of own) versions.set(a.path!, [...(versions.get(a.path!) ?? []), a])
+    if (!isProject(own)) continue
+    const code = Object.fromEntries([...versions].map(([p, v]) => [p, v[v.length - 1].code]))
+    const entry = entryOf(code)
+    const named = own.some((a) => a.folder)
+    const id = projectId(folder)
+    const end = own[own.length - 1]
+    let title = plain(folder)
+    if (!named) title = plain(/"name"\s*:\s*"([^"]+)"/.exec(code["package.json"] ?? "")?.[1] ?? "") || /<title>([^<]{1,80})<\/title>/i.exec(code["index.html"] ?? "")?.[1]?.trim() || title
+    projects.set(folder, {
+      id,
+      messageId: end.messageId,
+      lang: "project",
+      title,
+      code: "",
+      complete: end.messageId !== live,
+      view: "project",
+      ext: "zip",
+      folder,
+      last: end.path,
+      runs: entry !== null,
+      files: [...versions]
+        .map(([path, v]) => {
+          const a = v[v.length - 1]
+          return { path, lang: langOf(a.lang, path), code: a.code, complete: a.complete, key: `${id}/${path}${v.length > 1 ? `@${v.length}` : ""}` }
+        })
+        .sort((a, b) => byTree(a.path, b.path)),
+    })
+  }
+  const out: Artifact[] = []
+  let n = 0
+  for (const a of list) {
+    const id = `${a.loose ? "" : n++}.${a.lang}`
+    const project = projects.get(groupOf.get(a) ?? "")
+    if (project) {
+      const groupEnd = groups.get(project.folder!)!
+      if (groupEnd[groupEnd.length - 1] === a) out.push(project)
+    } else if (!a.loose) out.push({ ...a, id, complete: a.complete && !(a.parts && a.messageId === live) })
+  }
+  return out
+}
+
+/** Folders after the files beside them. */
+function byTree(a: string, b: string) {
+  const x = a.split("/")
+  const y = b.split("/")
+  for (let i = 0; ; i++) {
+    const endX = i === x.length - 1
+    const endY = i === y.length - 1
+    if (endX !== endY) return endX ? -1 : 1
+    if (x[i] !== y[i] || endX) return x[i].localeCompare(y[i])
+  }
+}
+
 /** "source" is the file as it was written. */
-export type Format = "pdf" | "docx" | "xlsx" | "pptx" | "source"
+export type Format = "zip" | "pdf" | "docx" | "xlsx" | "pptx" | "source"
 
 /** What an artifact can be saved as, the likeliest first. */
-export function formatsOf(a: Pick<Artifact, "view">): Format[] {
+export function formatsOf(a: Pick<Artifact, "view" | "runs">): Format[] {
   switch (a.view) {
+    case "project": return a.runs ? ["zip", "source", "pdf"] : ["zip", "source"]
     case "markdown": return ["pdf", "docx", "source"]
     case "slides": return ["pptx", "pdf", "source"]
     case "table": return ["xlsx", "pdf", "source"]
@@ -162,11 +361,20 @@ export const fileName = (a: Artifact) => {
 // A preview is a page for an <iframe sandbox="allow-scripts …"> with no allow-same-origin: it has
 // its own empty origin, so it can't read the studio, its cookies or its storage.
 
-/** Reports errors to the panel, which checks they came from its own frame, and prints when the panel asks. */
-const REPORT = `<style>@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style><script>(function(){addEventListener("message",function(e){if(e.source===parent&&e.data==="jabrodPrint")print()});var send=function(t){try{parent.postMessage({jabrodArtifact:"error",text:String(t).slice(0,600)},"*")}catch(e){}};
-addEventListener("error",function(e){send(e.message||"A file this needs didn't load.")});addEventListener("unhandledrejection",function(e){send(e.reason&&e.reason.message||e.reason)});})();</script>`
+/**
+ * What every preview starts with. It reports errors to the panel, which checks they came from its own frame, and prints when
+ * the panel asks. An empty origin has no storage and can't change its address, so apps get storage that lasts while they run,
+ * and a link inside the page scrolls or asks the panel for the other page instead of loading the studio in the frame.
+ */
+export const REPORT = `<style>@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style><script>(function(){addEventListener("message",function(e){if(e.source===parent&&e.data==="jabrodPrint")print()});var send=function(t){try{parent.postMessage({jabrodArtifact:"error",text:String(t).slice(0,600)},"*")}catch(e){}};
+["localStorage","sessionStorage"].forEach(function(k){try{window[k].length}catch(_){var m=new Map(),s={};var add=function(n,f){Object.defineProperty(s,n,{value:f})};add("getItem",function(i){return m.has(String(i))?m.get(String(i)):null});add("setItem",function(i,v){m.set(String(i),String(v))});add("removeItem",function(i){m.delete(String(i))});add("clear",function(){m.clear()});add("key",function(i){return Array.from(m.keys())[i]||null});Object.defineProperty(s,"length",{get:function(){return m.size}});Object.defineProperty(window,k,{value:s,configurable:true})}});
+["pushState","replaceState"].forEach(function(k){var f=history[k];history[k]=function(){try{return f.apply(history,arguments)}catch(_){}}});
+addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");if(!a||e.defaultPrevented)return;var h=a.getAttribute("href");if(/^(https?:|\\/\\/)/i.test(h)){e.preventDefault();parent.postMessage({jabrodArtifact:"web",href:a.href},"*");return}if(/^[a-z][a-z0-9+.-]*:/i.test(h))return;e.preventDefault();if(h[0]==="#"){var t=h.length>1&&document.getElementById(decodeURIComponent(h.slice(1)));if(t)t.scrollIntoView({behavior:"smooth"});else if(h==="#")scrollTo(0,0)}else parent.postMessage({jabrodArtifact:"page",path:h},"*")});
+addEventListener("load",function(){var n=0,look=function(){n++;var b=document.body;if(b&&(b.innerText.trim()||b.querySelector("canvas,svg,img,video,input,button"))){parent.postMessage({jabrodArtifact:"drawn"},"*");setTimeout(function(){parent.postMessage({jabrodArtifact:"up"},"*")},1200)}else if(n<100)setTimeout(look,300);else if(!document.getElementById("out"))send("Nothing appeared on the page.")};setTimeout(look,300)});
+var where=function(x){var m=/app:\\/([^\\s:()]+):(\\d+)/.exec(x&&x.stack||"");return m?m[1]+":"+m[2]+" ":""};
+addEventListener("error",function(e){send(where(e.error)+(e.message||"A file this needs didn't load."))});addEventListener("unhandledrejection",function(e){send(where(e.reason)+(e.reason&&e.reason.message||e.reason))});})();</script>`
 
-const safe = (js: string) => js.replace(/<\/(script)/gi, "<\\/$1")
+export const safe = (js: string) => js.replace(/<\/(script)/gi, "<\\/$1")
 
 /** A page. Styles and scripts the reply wrote as separate files go in where the page asks for them. */
 export function htmlPreview(code: string, siblings: Part[] = []) {
@@ -203,7 +411,7 @@ export function importsOf(code: string) {
   return { packages: [...packages], missing: [...missing] }
 }
 
-const REACT = "19.2.0"
+export const REACT = "19.2.0"
 function importMap(packages: string[]) {
   const imports: Record<string, string> = {
     react: `https://esm.sh/react@${REACT}`,
@@ -227,7 +435,7 @@ export function withMain(js: string) {
   return { code: main ? `${code}\nconst __Main = ${main};` : code, mounts: !main }
 }
 
-async function compile(code: string, jsx: boolean) {
+export async function compile(code: string, jsx: boolean) {
   const { transform } = await import("sucrase")
   return transform(code, { transforms: jsx ? ["typescript", "jsx"] : ["typescript"], jsxRuntime: "automatic", production: true }).code
 }

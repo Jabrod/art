@@ -5,7 +5,7 @@
  * The chat, the Image, Video and Voice pages and a board's assistant all use it. Models and options come from
  * the API's model list (lib/maker.ts).
  */
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowUp, Clock, Layers, Loader2, Lock, Mic, Monitor, RectangleHorizontal, Square, Volume2, VolumeX } from "lucide-react"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { KIND, STUDIO_KINDS, type StudioKind } from "@/lib/kinds"
@@ -13,6 +13,7 @@ import { costOf, pickChat, pickImage, pickVideo, pickVoice, useMaker, videoLocke
 import type { MakeRequest } from "@/lib/making"
 import { useSkills, STUDIO_SKILLS, type Skill } from "@/lib/skills"
 import type { ChatOptions, Models } from "@/lib/store"
+import { Typed } from "./Typed"
 import { OnMessage, PlusMenu, SkillSuggest, type Extras } from "./Attach"
 import { ModelPicker } from "@/components/ui/ModelPicker"
 import { Segmented } from "@/components/ui/Segmented"
@@ -51,10 +52,12 @@ interface Props {
   rows?: number
   /** what a chat message can carry besides words */
   extras?: Extras
+  /** types out things to ask for while it is empty */
+  ideas?: boolean
   inputRef: React.RefObject<HTMLTextAreaElement | null>
 }
 
-export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop, chatModel, onChatModel, compact, rows = 3, extras, inputRef }: Props) {
+export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop, chatModel, onChatModel, compact, rows = 3, extras, ideas, inputRef }: Props) {
   const models = useApp((s) => s.models)
   const credits = useApp((s) => s.me?.credits)
   const openPlans = useApp((s) => s.openPlans)
@@ -91,6 +94,16 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
     onChange("")
     if (!more?.skills.some((x) => x.id === k.id)) more?.onSkill(k)
     inputRef.current?.focus()
+  }
+
+  const typing = Boolean(ideas) && !value && !more?.attached.length
+  const idea = useRef("")
+  const takeIdea = (text: string) => {
+    onChange(text)
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.setSelectionRange(text.length, text.length)
+    })
   }
 
   // grow with the text, where the browser can't do it by itself (field-sizing)
@@ -130,6 +143,7 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
           />
         )}
         {more && <OnMessage {...more} />}
+        <div className="relative">
         <textarea
           ref={inputRef}
           value={value}
@@ -144,6 +158,10 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
           aria-controls={suggest ? "skill-suggest" : undefined}
           aria-activedescendant={suggest && found[at] ? `skill-${at}` : undefined}
           onKeyDown={(e) => {
+            if (typing && e.key === "ArrowRight" && idea.current) {
+              e.preventDefault()
+              return takeIdea(idea.current)
+            }
             if (suggest) {
               if (e.key === "Escape") {
                 e.stopPropagation()
@@ -165,11 +183,13 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
           }}
           rows={compact ? 2 : rows}
           maxLength={max}
-          placeholder={KIND[kind].placeholder}
+          placeholder={typing ? "" : KIND[kind].placeholder}
           aria-label={KIND[kind].placeholder}
           style={{ minHeight: `${(compact ? 2 : rows) * (compact ? 24 : 28) + 6}px` }}
           className={`block max-h-[260px] w-full resize-none bg-transparent px-3 pt-1.5 text-ink [field-sizing:content] placeholder:text-[var(--faint)] scroll-thin ${compact ? "text-[15px] leading-6" : "text-[18px] leading-7 tracking-[-0.01em]"}`}
         />
+        {typing && <Typed key={kind} kind={kind} current={idea} onPick={takeIdea} />}
+        </div>
         <div className="mt-2 flex items-end gap-2">
           <div key={kind} className="fade flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             {more && <PlusMenu {...more} />}

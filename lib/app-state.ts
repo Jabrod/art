@@ -39,6 +39,8 @@ interface AppState {
   loadChats(): Promise<void>
   setCredits(c: Credits): void
   upsertChat(chat: Chat): void
+  /** changes a chat where it stands in the list */
+  patchChat(id: string, change: Partial<Chat>): void
   removeChat(id: string): void
   toast(text: string, tone?: Toast["tone"]): void
   dismiss(id: number): void
@@ -91,6 +93,7 @@ export const useApp = create<AppState>((set, get) => ({
     if (me?.credits) set({ me: { ...me, credits: { ...me.credits, ...c } } })
   },
   upsertChat: (chat) => set({ chats: [chat, ...get().chats.filter((c) => c.id !== chat.id)] }),
+  patchChat: (id, change) => set({ chats: get().chats.map((c) => (c.id === id ? { ...c, ...change } : c)) }),
   removeChat: (id) => set({ chats: get().chats.filter((c) => c.id !== id) }),
   toast: (text, tone = "info") => {
     const id = ++toastId

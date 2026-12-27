@@ -143,7 +143,7 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
       <div className="relative mx-auto max-w-6xl px-4 pb-20 pt-[clamp(96px,20vh,200px)] sm:px-6">
         <div className="mx-auto max-w-3xl">
           <h1 data-snow="title" className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>
-          <Composer kind={kind} value={prompt} onChange={setPrompt} onSubmit={generate} busy={busy} inputRef={inputRef} />
+          <Composer kind={kind} value={prompt} onChange={setPrompt} onSubmit={generate} busy={busy} ideas inputRef={inputRef} />
         </div>
         {assets?.length === 0 && pending.length === 0 && jobs.length === 0 ? (
           <div className="relative z-[2] mt-8">

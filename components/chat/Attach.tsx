@@ -2,7 +2,7 @@
 
 /** What goes with a message: files, skills and web search. The + menu, and what is on, above the words. */
 import { useEffect, useRef, useState } from "react"
-import { Blocks, FileText, Globe, Loader2, Paperclip, Plus, Sparkles, X } from "lucide-react"
+import { Blocks, FileText, Globe, Loader2, PanelRight, Paperclip, Plus, Sparkles, SquareDashedMousePointer, X } from "lucide-react"
 import { usePresence } from "@/lib/motion"
 import type { Skill } from "@/lib/skills"
 import type { ChatFeature, ChatFile, ConnectedApp } from "@/lib/store"
@@ -12,6 +12,8 @@ export interface Attachment {
   id: string
   name: string
   preview?: string
+  /** picked from a page, not a file */
+  part?: true
   /** absent while it is being read */
   files?: ChatFile[]
 }
@@ -28,9 +30,11 @@ export interface Extras {
   onSearch: (on: boolean) => void
   apps: ConnectedApp[]
   onApps: () => void
+  /** opens the browser beside the chat */
+  onBrowser?: () => void
 }
 
-export function PlusMenu({ features, onAttach, onSkills, search, onSearch, skills, apps, onApps }: Extras) {
+export function PlusMenu({ features, onAttach, onSkills, search, onSearch, skills, apps, onApps, onBrowser }: Extras) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -69,7 +73,7 @@ export function PlusMenu({ features, onAttach, onSkills, search, onSearch, skill
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
-          setBelow((box.current?.getBoundingClientRect().top ?? 999) < 230)
+          setBelow((box.current?.getBoundingClientRect().top ?? 999) < 270)
           setOpen((o) => !o)
         }}
       >
@@ -103,6 +107,11 @@ export function PlusMenu({ features, onAttach, onSkills, search, onSearch, skill
             <button type="button" role="menuitem" className="menu-item" onClick={pick(onApps)}>
               <Blocks className="size-4 text-ink" /> Apps
               {apps.length > 0 && <span className="ml-auto text-[12px] text-[var(--faint)]">{apps.length} on</span>}
+            </button>
+          )}
+          {onBrowser && (
+            <button type="button" role="menuitem" className="menu-item" onClick={pick(onBrowser)}>
+              <PanelRight className="size-4" /> Browser
             </button>
           )}
           {features.includes("search") && (
@@ -142,7 +151,7 @@ export function OnMessage({ attached, onDetach, skills, onSkill, search, onSearc
   return (
     <div className="flex flex-wrap gap-1.5 px-1.5 pb-1.5 pt-1">
       {attached.map((a) => (
-        <Chip key={a.id} icon={<FileText className="size-4" />} label={a.files?.some((f) => f.kind === "text" && f.cut) ? `${a.name} (first part)` : a.name} busy={!a.files} picture={a.preview} onRemove={() => onDetach(a.id)} />
+        <Chip key={a.id} blue={a.part} icon={a.part ? <SquareDashedMousePointer className="size-4" /> : <FileText className="size-4" />} label={a.files?.some((f) => f.kind === "text" && f.cut) ? `${a.name} (first part)` : a.name} busy={!a.files} picture={a.preview} onRemove={() => onDetach(a.id)} />
       ))}
       {skills.map((s) => (
         <Chip key={s.id} blue icon={<Sparkles className="size-4" />} label={s.name} busy={!s.text} onRemove={() => onSkill(s)} />
