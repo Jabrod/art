@@ -464,6 +464,38 @@ body {
     0 30px 80px -24px rgb(0 0 0 / 0.95);
 }
 
+/* The edge between two parts (components/ui/Resizer.tsx): a thin line that turns blue in the hand. */
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 30;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 3.5px;
+  background: var(--color-blue);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.resizer:hover::after,
+.resizer:focus-visible::after,
+.resizer:active::after {
+  opacity: 1;
+}
+[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
+[data-resizing] iframe {
+  pointer-events: none;
+}
+
 @keyframes blink {
   50% {
     opacity: 0;

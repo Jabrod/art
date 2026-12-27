@@ -12,6 +12,7 @@ import { useBoard } from "@/lib/useBoard"
 import { store } from "@/lib/store"
 import { ChatView } from "@/components/chat/ChatView"
 import { morph } from "@/lib/motion"
+import { Resizer } from "@/components/ui/Resizer"
 import { KindArt } from "@/components/ui/KindArt"
 import { Inspector } from "./Inspector"
 import { nodeTypes } from "./nodes"
@@ -322,7 +323,8 @@ function Board({ boardId }: { boardId: string }) {
       </div>
 
       {chatOpen && (
-        <aside className="vt-panel flex w-[420px] shrink-0 flex-col bg-paper-2 max-md:fixed max-md:inset-0 max-md:z-50 max-md:w-full">
+        <aside className="vt-panel flex w-[clamp(320px,var(--w-board-chat,420px),60%)] shrink-0 flex-col bg-paper-2 md:relative max-md:fixed max-md:inset-0 max-md:z-50 max-md:w-full">
+          <Resizer name="board-chat" label="Chat width" side="left" min={320} onShut={() => morph(() => setChatOpen(false))} className="max-md:hidden" />
           <div className="flex h-12 shrink-0 items-center justify-between px-4">
             <span className="flex items-center gap-2 text-[15px] font-medium text-ink">
               <MessageSquare className="size-4" /> Chat

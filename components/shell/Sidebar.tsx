@@ -12,6 +12,7 @@ import { dropChat, loadChat } from "@/lib/kept"
 import { morph, usePresence } from "@/lib/motion"
 import { isPaid } from "@/lib/maker"
 import { useMaking } from "@/lib/making"
+import { Resizer } from "@/components/ui/Resizer"
 import { Logo } from "@/components/ui/Logo"
 import { Close } from "@/components/ui/Close"
 
@@ -61,7 +62,7 @@ export function Sidebar() {
         </div>
       )}
       {sidebarOpen ? (
-        <Panel className="vt-sidebar w-[264px] max-md:hidden" onClose={() => morph(() => setSidebar(false))} />
+        <Panel className="vt-sidebar relative w-[clamp(200px,var(--w-sidebar,264px),min(420px,34vw))] max-md:hidden" onClose={() => morph(() => setSidebar(false))} />
       ) : (
         <div className="vt-sidebar flex w-14 shrink-0 flex-col items-center gap-2 bg-paper-2 py-2.5 max-md:hidden">
           <button onClick={() => morph(() => setSidebar(true))} className="icon-btn" aria-label="Open sidebar" title="Open sidebar">
@@ -134,6 +135,7 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
 
   return (
     <aside className={`flex shrink-0 flex-col bg-paper-2 ${className}`}>
+      {!drawer && <Resizer name="sidebar" label="Sidebar width" side="right" min={200} onShut={onClose} />}
       <div className="flex h-13 shrink-0 items-center justify-between px-4">
         <Link href="/" aria-label="Jabrod Art Studio">
           <Logo />

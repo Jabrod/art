@@ -1,6 +1,7 @@
 "use client"
 
 /** The space beside a chat where what the assistant built runs, and can be read, edited and saved. */
+import { Resizer } from "@/components/ui/Resizer"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FileCode2, Loader2, Maximize2, Minimize2, RotateCw, Wrench } from "lucide-react"
 import { fileName, previewOf, type Artifact, type Part, type ProjectFile } from "@/lib/artifacts"
@@ -93,10 +94,11 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onClos
 
   useEffect(() => setPicking(false), [openId, tab])
 
-  const look = `vt-panel flex min-w-0 flex-col bg-paper-2 ${full ? "fixed inset-0 z-[80]" : overlay ? "sheet fixed inset-0 z-[80]" : "max-lg:fixed max-lg:inset-0 max-lg:z-[80] lg:w-[54%] lg:shrink-0 lg:border-l lg:border-[var(--line)]"}`
+  const look = `vt-panel flex min-w-0 flex-col bg-paper-2 ${full ? "fixed inset-0 z-[80]" : overlay ? "sheet fixed inset-0 z-[80]" : "max-lg:fixed max-lg:inset-0 max-lg:z-[80] lg:relative lg:w-[clamp(320px,var(--w-panel,54%),calc(100%-340px))] lg:shrink-0 lg:border-l lg:border-[var(--line)]"}`
   const page = browser?.tab(openId)
   const top = (
     <div className={TOP}>
+      {!full && !overlay && <Resizer name="panel" label="Panel width" side="left" min={320} onShut={onClose} className="max-lg:hidden" />}
       <Tabs tabs={tabs} at={page ? openId : (a?.id ?? "")} onOpen={onOpen} onCloseTab={onCloseTab} onNew={onNew} />
       {!overlay && (
         <button className="icon-btn shrink-0 max-lg:hidden" onClick={() => morph(() => setFull((f) => !f))} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}>

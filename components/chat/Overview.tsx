@@ -12,6 +12,7 @@ import type { ChatFile } from "@/lib/store"
 import { Close } from "@/components/ui/Close"
 import type { RunState } from "./ArtifactPanel"
 import type { Extras } from "./Attach"
+import { Resizer } from "@/components/ui/Resizer"
 import { TOP, VIEW_ICON } from "./PanelBar"
 import { save } from "./SaveMenu"
 
@@ -58,7 +59,8 @@ export function Overview({ model, effort, thinking, onModel, extras, files, arti
   const projects = made.filter((a) => a.files)
 
   const body = (
-    <aside aria-label="Overview" className={`flex h-full flex-col bg-paper-2 ${sheet ? "drawer-right w-[min(320px,88vw)]" : "vt-panel w-72 shrink-0 border-l border-[var(--line)]"}`}>
+    <aside aria-label="Overview" className={`flex h-full flex-col bg-paper-2 ${sheet ? "drawer-right w-[min(320px,88vw)]" : "vt-panel relative w-[clamp(220px,var(--w-overview,288px),min(480px,45%))] shrink-0 border-l border-[var(--line)]"}`}>
+      {!sheet && <Resizer name="overview" label="Overview width" side="left" min={220} onShut={onClose} />}
       <div className={TOP}>
         <h2 className="mr-auto pl-1.5 text-[14px] font-medium text-ink">Overview</h2>
         {sheet ? <Close small className="mr-1" onClick={onClose} /> : toggles}

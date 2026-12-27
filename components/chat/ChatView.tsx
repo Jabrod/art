@@ -712,7 +712,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       toggles={toggles()}
       sheet={over}
       leaving={drawer.leaving}
-      onClose={closeSheet}
+      onClose={over ? closeSheet : toggleOverview}
     />
   )
 
