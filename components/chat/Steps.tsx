@@ -147,7 +147,7 @@ function Turning() {
     return () => cancelAnimationFrame(frame)
   }, [])
   return (
-    <svg aria-hidden data-turning viewBox={`0 0 ${MARK.width} ${MARK.height}`} className="h-5 w-auto shrink-0 text-act" fill="none" stroke="currentColor" strokeWidth={5.5} strokeLinejoin="round" strokeLinecap="round">
+    <svg aria-hidden data-turning viewBox={`0 0 ${MARK.width} ${MARK.height}`} className="h-5 w-auto shrink-0 text-white" fill="none" stroke="currentColor" strokeWidth={5.5} strokeLinejoin="round" strokeLinecap="round">
       <path ref={path} d={markPath(0)} />
     </svg>
   )
