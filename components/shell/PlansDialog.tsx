@@ -14,9 +14,9 @@ import { usePresence } from "@/lib/motion"
 const PRICING = "https://jabrod.com/pricing"
 /** `freeVideo`: Free accounts have AI video at the moment. Known only from a Free account's own answer. */
 const plansFor = (freeVideo: boolean) => [
-  { name: "Free", price: "$0", credits: 50, points: [freeVideo ? "Chat, images, voice and video" : "Chat, images and voice"] },
-  { name: "Plus", price: "$19", credits: 600, points: [freeVideo ? "Everything in Free" : "AI video"] },
-  { name: "Pro", price: "$49", credits: 2000, points: ["Everything in Plus"] },
+  { name: "Free", price: "$0", points: ["Stricter limits", freeVideo ? "Chat, images, voice and video" : "Chat, images and voice"] },
+  { name: "Plus", price: "$19", points: ["Higher limits", freeVideo ? "Everything in Free" : "AI video"] },
+  { name: "Pro", price: "$49", points: ["Highest limits", "Everything in Plus"] },
 ]
 
 export function PlansDialog() {
@@ -60,7 +60,7 @@ export function PlansDialog() {
                 <span className="text-[15px]">/month</span>
               </p>
               <ul className="mt-5 space-y-2 text-[15px] leading-6 text-ink/90">
-                {[`${(p.name === mine && me?.credits ? me.credits.limit : p.credits).toLocaleString("en-US")} credits a month`, ...p.points].map((x) => (
+                {p.points.map((x) => (
                   <li key={x} className="flex gap-2.5">
                     <Check className="mt-1 size-4 shrink-0 text-blue" /> {x}
                   </li>

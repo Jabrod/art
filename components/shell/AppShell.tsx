@@ -132,7 +132,7 @@ function SignIn({ href }: { href: string }) {
             Sign in to Jabrod
           </a>
           <InstallButton className="btn-ghost mt-2 !h-11 w-full" />
-          <p className="mt-4 text-[14px] text-[var(--muted)]">50 free AI credits a month</p>
+          <p className="mt-4 text-[14px] text-[var(--muted)]">Free to start</p>
         </div>
       </div>
     </div>

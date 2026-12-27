@@ -95,8 +95,8 @@ export function costOf(kind: StudioKind, models: Models | null, s: MakerSettings
 export const videoLocked = (credits?: { video?: boolean }) => credits?.video === false
 
 /**
- * Whether this is a paid plan. By name: the server's `pro` flag follows AI video, which Free
- * accounts can have too.
+ * Whether this is a paid plan. By name first: having AI video doesn't make an account paid, since
+ * Free accounts can have it too.
  */
 export const isPaid = (credits?: Partial<Credits> & { plan?: string; pro?: boolean }) =>
   credits?.plan ? credits.plan.toLowerCase() !== "free" : Boolean(credits?.pro)
