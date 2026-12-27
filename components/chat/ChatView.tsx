@@ -6,7 +6,7 @@
  * lib/making.ts. What the assistant builds (pages, apps, drawings, programs) opens beside the chat.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Clapperboard, Image as ImageIcon, Plus } from "lucide-react"
+import { Clapperboard, FileText, Image as ImageIcon, Pencil, Plus, RefreshCw, Upload } from "lucide-react"
 import { BASE, useApp } from "@/lib/app-state"
 import { artifactsIn, type Artifact } from "@/lib/artifacts"
 import type { AssetRef } from "@/lib/board"
@@ -15,21 +15,29 @@ import { KIND, type StudioKind } from "@/lib/kinds"
 import { pickChat, pickImage, pickVideo, pickVoice, useMaker, videoModelChange } from "@/lib/maker"
 import { make, retry, useMaking, type Making } from "@/lib/making"
 import { morph, usePresence, writer } from "@/lib/motion"
-import { ArtError, store, type ChatMessage, type LibraryAsset } from "@/lib/store"
+import { ArtError, store, type ChatEvent, type ChatMessage, type LibraryAsset } from "@/lib/store"
 import { BoardPicker } from "@/components/ui/BoardPicker"
 import { Lightbox, MediaCard, type CardAsset } from "@/components/studio/MediaCard"
 import { Suggestions } from "./Suggestions"
 import { Stage } from "@/components/studio/Stage"
+import { AppsDialog } from "./AppsDialog"
 import { ArtifactPanel } from "./ArtifactPanel"
+import { Sent } from "./Attach"
 import { buildRequest, Composer } from "./Composer"
 import { CopyButton, Markdown } from "./Markdown"
 import { MediaTurn } from "./MediaTurn"
 import { ModelWall } from "./ModelWall"
+import { SkillsDialog } from "./SkillsDialog"
+import { AskCard, Steps } from "./Steps"
+import { useExtras } from "./useExtras"
 
 const MODEL_KEY = "jabrod-art:chat-model"
 
 const editsKey = (chatId: string) => `jabrod-art:edits:${chatId}`
 const NONE: Making[] = []
+
+/** What a reply saved as a document is called: its first heading, or its first words. */
+const headingOf = (text: string) => (/^#{1,3}\s+(.+)$/m.exec(text)?.[1] ?? text.trim().split("\n")[0]).replace(/[*_`#]/g, "").trim().slice(0, 60) || "Document"
 
 /** Artifacts of a message, worked out once for each version of it. */
 const parsed = new WeakMap<ChatMessage, Artifact[]>()
@@ -76,6 +84,15 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const emptyRef = useRef(false)
 
   const chatModels = useMemo(() => models?.chat ?? [], [models])
+  const chosen = chatModels.find((m) => m.id === model)
+  const { extras, take, clear, restore, open: dialog, setOpen: setDialog } = useExtras(chosen?.vision, chosen?.label)
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
+  const [over, setOver] = useState(false)
+  const closeDialog = useCallback(() => {
+    setDialog(null)
+    inputRef.current?.focus()
+  }, [setDialog])
+  const canEdit = extras.features.includes("edit")
 
   // Model: the chat's own, else the last one picked, else the default. A model that's gone falls back too.
   useEffect(() => {
@@ -130,10 +147,14 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
 
   // Everything built in this chat. Its place in the chat names it, so edits survive a reload.
   // A page in several files runs once the reply has brought them all.
+  // A reply the person asked to have as a document joins them.
+  const [asDoc, setAsDoc] = useState<string | null>(null)
   const artifacts = useMemo(() => {
     const now = streaming ? messages[messages.length - 1]?.id : undefined
-    return messages.flatMap(artifactsOf).map((a, i) => ({ ...a, id: `${i}.${a.lang}`, complete: a.complete && !(a.parts && a.messageId === now) }))
-  }, [messages, streaming])
+    const own = messages.find((m) => m.id === asDoc)
+    const whole = own ? [{ id: `reply.${own.id}`, messageId: own.id, lang: "markdown", title: headingOf(own.content), code: own.content, complete: true, view: "markdown" as const, ext: "md" }] : []
+    return [...messages.flatMap(artifactsOf).map((a, i) => ({ ...a, id: `${i}.${a.lang}`, complete: a.complete && !(a.parts && a.messageId === now) })), ...whole]
+  }, [messages, streaming, asDoc])
   const artifactsRef = useRef(artifacts)
   artifactsRef.current = artifacts
 
@@ -155,6 +176,14 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     if (!a) return
     if (panelRef.current || window.innerWidth < 1024 || compact) setOpenArtifact(a.id)
     else morph(() => setOpenArtifact(a.id))
+  }, [compact])
+  const openReply = useCallback((id: string) => {
+    const show = () => {
+      setAsDoc(id)
+      setOpenArtifact(`reply.${id}`)
+    }
+    if (panelRef.current || window.innerWidth < 1024 || compact) show()
+    else morph(show)
   }, [compact])
   const closeArtifact = useCallback(() => (window.innerWidth < 1024 || compact ? setOpenArtifact(null) : morph(() => setOpenArtifact(null))), [compact])
 
@@ -231,23 +260,38 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   }
 
   const send = useCallback(
-    async (textArg?: string) => {
+    async (textArg?: string, instead?: ChatMessage) => {
       const text = (textArg ?? input).trim()
-      if (!text || streaming) return
-      setInput("")
+      if (streaming) return
+      const { files, ...extra } = take() ?? {}
+      // a message sent again keeps the files and skills it had
+      const going = instead ? instead.files : files
+      if (!text && !going?.length) return
+      if (files && !instead && !take()) return
+      const before = messages
+      const attached = extras.attached
+      if (!instead) {
+        setInput("")
+        clear()
+      }
+      setEditing(null)
       stickRef.current = true
       let id = chatId
       const now = new Date().toISOString()
-      const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", content: text, createdAt: now }
+      const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", content: text, files: going, skills: instead ? instead.skills : extra.skills?.map((s) => s.name), search: extra.search, createdAt: now }
       const replyId = `a-${Date.now()}`
       busyRef.current = true
       const start = () => {
-        setMessages((m) => [...m, userMsg, { id: replyId, role: "assistant", content: "", model, createdAt: now }])
+        setMessages((m) => [...(instead ? m.slice(0, m.findIndex((x) => x.id === instead.id)) : m), userMsg, { id: replyId, role: "assistant", content: "", model, createdAt: now }])
         setStreaming(true)
       }
       if (emptyRef.current && !compact) morph(start)
       else start()
-      const out = writer((content) => setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, content } : x))))
+      const change = (id: string, f: (m: ChatMessage) => ChatMessage) => setMessages((m) => m.map((x) => (x.id === id ? f(x) : x)))
+      const out = writer((content) => change(replyId, (x) => ({ ...x, content })))
+      const event = (e: ChatEvent) =>
+        change(replyId, (x) => ("step" in e ? { ...x, steps: [...(x.steps ?? []), e.step] } : "ask" in e ? { ...x, asks: [...(x.asks ?? []), e.ask] } : { ...x, assets: [...(x.assets ?? []), e.asset] }))
+      let saved = false
       try {
         if (!id) {
           id = await ensureChat()
@@ -261,22 +305,41 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
           model,
           out.add,
           controller.signal,
-          pickChat(chatModels.find((m) => m.id === model), useMaker.getState().s),
+          {
+            ...pickChat(chatModels.find((m) => m.id === model), useMaker.getState().s),
+            ...extra,
+            ...(instead ? { skills: undefined, replace: instead.saved ?? instead.id } : { files }),
+          },
+          {
+            saved: (sid) => {
+              saved = true
+              change(userMsg.id, (x) => ({ ...x, saved: sid }))
+            },
+            event,
+          },
         )
         if (controller.signal.aborted) out.flush()
         await out.end()
-        upsertChat({ id, title: title || text.slice(0, 60), model, boardId: boardId ?? null, updatedAt: new Date().toISOString() })
+        upsertChat({ id, title: title || (text || going?.[0]?.name || "New chat").slice(0, 60), model, boardId: boardId ?? null, updatedAt: new Date().toISOString() })
         loadMe()
       } catch (e) {
         out.flush()
         const message = e instanceof ArtError || e instanceof Error ? e.message : "The assistant couldn't answer. Try again."
-        setMessages((m) => m.filter((x) => !(x.id === replyId && !x.content)))
+        // never sent: the chat is as it was
+        if (saved) setMessages((m) => m.filter((x) => !(x.id === replyId && !x.content)))
+        else setMessages(before)
         toast(message, "error")
         if (e instanceof ArtError && (e.code === "insufficient_credits" || e.code === "pro_required")) {
           loadMe()
           useApp.getState().openPlans(message)
         }
-        setInput((cur) => cur || text)
+        if (!saved) {
+          if (instead) setEditing(text === instead.content ? null : { id: instead.id, text })
+          else {
+            setInput((cur) => cur || text)
+            restore(attached)
+          }
+        }
       } finally {
         abortRef.current = null
         busyRef.current = false
@@ -284,10 +347,60 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         inputRef.current?.focus()
       }
     },
-    [input, streaming, chatId, model, boardId, compact, chatModels, ensureChat, upsertChat, onChatCreated, toast, loadMe],
+    [input, messages, extras.attached, take, clear, restore, streaming, chatId, model, boardId, compact, chatModels, ensureChat, upsertChat, onChatCreated, toast, loadMe],
   )
 
   const stop = () => abortRef.current?.abort()
+
+  const answer = async (m: ChatMessage, askId: string, allow: boolean) => {
+    if (!chatId) return
+    try {
+      const ask = await store.answerAsk(chatId, askId, allow)
+      setMessages((all) => all.map((x) => (x.id === m.id ? { ...x, asks: x.asks?.map((a) => (a.id === askId ? ask : a)) } : x)))
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "That didn't work. Try again.", "error")
+    }
+  }
+
+  // Files dropped anywhere on the chat. Counting enters and leaves keeps the cover still over the page's own parts.
+  const depth = useRef(0)
+  const dropping = (e: React.DragEvent) => extras.features.includes("files") && e.dataTransfer.types.includes("Files")
+  const drop = {
+    onDragEnter: (e: React.DragEvent) => {
+      if (!dropping(e)) return
+      depth.current += 1
+      setOver(true)
+    },
+    onDragOver: (e: React.DragEvent) => {
+      if (dropping(e)) e.preventDefault()
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!dropping(e)) return
+      depth.current = Math.max(0, depth.current - 1)
+      if (!depth.current) setOver(false)
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!dropping(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      depth.current = 0
+      setOver(false)
+      setKind("chat")
+      extras.onAttach([...e.dataTransfer.files])
+      inputRef.current?.focus()
+    },
+  }
+  const layers = (
+    <>
+      {over && (
+        <div className="fade pointer-events-none absolute inset-0 z-[70] grid place-items-center bg-black/75">
+          <span className="font-display flex items-center gap-4 text-4xl text-ink"><Upload className="size-9 text-act" /> Drop your files</span>
+        </div>
+      )}
+      <SkillsDialog open={dialog === "skills"} onClose={closeDialog} on={extras.skills} onSkill={extras.onSkill} />
+      <AppsDialog open={dialog === "apps"} onClose={closeDialog} />
+    </>
+  )
 
   const promptCard = useCallback(
     (prompt: string) => (
@@ -329,6 +442,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     [messages, made],
   )
   const lastId = messages[messages.length - 1]?.id
+  const prior = messages[messages.length - 2]
+  const lastMine = prior?.role === "user" && (prior.saved || !prior.id.startsWith("u-")) ? prior : undefined
+  const [view, setView] = useState<CardAsset | null>(null)
 
   // chat has a picture behind it; its prompt makes a picture
   const useCaption = useCallback((p: string) => compose(kind === "chat" ? "image" : kind, p), [compose, kind])
@@ -362,34 +478,35 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       onChatModel={pickModel}
       compact={compact}
       rows={empty ? 3 : 1}
+      extras={extras}
       inputRef={inputRef}
     />
   )
 
   if (empty && !compact)
     return (
+      <div className="relative h-full" {...drop}>
+      {layers}
       <div className="relative h-full overflow-y-auto overflow-x-hidden scroll-thin" data-kind={kind}>
         <Stage kind={kind} onUse={useCaption} className="h-[min(74vh,720px)]" />
         <div className="pointer-events-none relative mx-auto max-w-4xl px-4 pb-20 pt-[clamp(140px,30vh,320px)] sm:px-6 [&>*]:pointer-events-auto">
-          <h1 key={kind} className="rise font-display pb-7 text-5xl sm:text-7xl">
+          <h1 key={kind} data-snow="title" className="rise font-display pb-7 text-5xl sm:text-7xl">
             {KIND[kind].title}
           </h1>
           {composer}
-          <Suggestions kind={kind} onPick={compose} />
-          <Recent />
-          {models && models.chat.length > 0 && (
-            <ModelWall
-              models={models}
-              picked={picked}
-              onPick={pickFromWall}
-            />
-          )}
+          <div className="relative z-[2]">
+            <Suggestions kind={kind} onPick={compose} />
+            <Recent />
+            {models && models.chat.length > 0 && <ModelWall models={models} picked={picked} onPick={pickFromWall} />}
+          </div>
         </div>
+      </div>
       </div>
     )
 
   return (
-    <div className="flex h-full">
+    <div className="relative flex h-full" {...drop}>
+      {layers}
       <div className="flex min-w-0 flex-1 flex-col">
         <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto scroll-thin">
           <div className={`mx-auto w-full ${compact ? "px-4 py-4" : "max-w-3xl px-4 py-8 sm:px-6"}`}>
@@ -405,11 +522,52 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
               making ? (
                 <MediaTurn key={making.id} fresh={making.createdAt > opened} making={making} onRetry={again} onReuse={reuse} onAdd={onAddAssets} />
               ) : m!.role === "user" ? (
-                <div key={m!.id} className={`mb-6 flex justify-end ${m!.createdAt > opened ? "rise" : ""}`}>
-                  <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-lg bg-paper-3 px-4 py-2.5 text-[15px] leading-6 text-ink">{m!.content}</div>
+                <div key={m!.id} className={`group/mine mb-6 flex flex-col items-end ${m!.createdAt > opened ? "rise" : ""}`}>
+                  <Sent files={m!.files} skills={m!.skills} search={m!.search} />
+                  {editing?.id === m!.id ? (
+                    <form
+                      className="composer w-full rounded-3xl bg-black p-2.5"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        send(editing!.text, m!)
+                      }}
+                    >
+                      <textarea
+                        autoFocus
+                        value={editing!.text}
+                        maxLength={40_000}
+                        aria-label="Your message"
+                        onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+                        onChange={(e) => setEditing({ id: m!.id, text: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") setEditing(null)
+                          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                            e.preventDefault()
+                            send(editing!.text, m!)
+                          }
+                        }}
+                        className="block max-h-[300px] min-h-14 w-full resize-none bg-transparent px-2 py-1 text-[15px] leading-6 text-ink [field-sizing:content] scroll-thin"
+                      />
+                      <div className="mt-1.5 flex justify-end gap-2">
+                        <button type="button" className="btn-ghost !h-9" onClick={() => setEditing(null)}>Cancel</button>
+                        <button type="submit" className="btn-primary !h-9" disabled={!editing!.text.trim() && !m!.files?.length}>Send</button>
+                      </div>
+                    </form>
+                  ) : (
+                    m!.content && <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-lg bg-paper-3 px-4 py-2.5 text-[15px] leading-6 text-ink">{m!.content}</div>
+                  )}
+                  {canEdit && !streaming && editing?.id !== m!.id && (m!.saved || !m!.id.startsWith("u-")) && (
+                    <span className="mt-1 flex opacity-0 transition-opacity focus-within:opacity-100 group-hover/mine:opacity-100 pointer-coarse:opacity-100">
+                      {m!.content && <CopyButton text={m!.content} />}
+                      <button className="icon-btn !size-7" aria-label="Edit" title="Edit" onClick={() => setEditing({ id: m!.id, text: m!.content })}>
+                        <Pencil className="size-3.5" />
+                      </button>
+                    </span>
+                  )}
                 </div>
               ) : (
                 <div key={m!.id} className="group mb-10">
+                  {m!.steps?.length ? <Steps steps={m!.steps} live={streaming && m!.id === lastId && !m!.content} /> : null}
                   {m!.content ? (
                     <Markdown text={m!.content} renderPrompt={promptCard} onOpen={showCode} />
                   ) : (
@@ -419,9 +577,29 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
                       ))}
                     </span>
                   )}
+                  {m!.assets?.length ? (
+                    <div className="my-3 flex flex-wrap gap-3">
+                      {m!.assets.map((a) => (
+                        <div key={a.id} className="h-64 max-w-full" style={{ aspectRatio: a.width && a.height ? `${a.width} / ${a.height}` : "1 / 1" }}>
+                          <MediaCard asset={a} fill onOpen={() => setView(a)} />
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {m!.asks?.map((a) => <AskCard key={a.id} ask={a} onAnswer={(allow) => answer(m!, a.id, allow)} />)}
                   {m!.content && !(streaming && m!.id === lastId) && (
                     <div className="mt-1.5 flex items-center gap-1.5">
                       <CopyButton text={m!.content} />
+                      {m!.content.length > 400 && !m!.content.includes("```") && (
+                        <button className="icon-btn !size-7" aria-label="Open as a document" title="Open as a document" onClick={() => openReply(m!.id)}>
+                          <FileText className="size-3.5" />
+                        </button>
+                      )}
+                      {canEdit && m!.id === lastId && lastMine && (
+                        <button className="icon-btn !size-7" aria-label="Try again" title="Try again" onClick={() => send(lastMine.content, lastMine)}>
+                          <RefreshCw className="size-3.5" />
+                        </button>
+                      )}
                       {m!.model && <span className="text-[12.5px] text-[var(--faint)]">{chatModels.find((x) => x.id === m!.model)?.label ?? m!.model}</span>}
                     </div>
                   )}
@@ -432,6 +610,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         </div>
         <div className={compact ? "p-2.5 pt-1" : "mx-auto w-full max-w-3xl px-3 pb-3 pt-1 sm:px-6 sm:pb-5"}>{composer}</div>
       </div>
+      <Lightbox asset={view} onClose={() => setView(null)} />
       {openId && artifacts.length > 0 && (
         <ArtifactPanel
           artifacts={artifacts}

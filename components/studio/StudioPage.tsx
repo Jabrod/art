@@ -142,15 +142,15 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
       <Stage kind={kind} plain className="h-[min(64vh,560px)]" />
       <div className="relative mx-auto max-w-6xl px-4 pb-20 pt-[clamp(96px,20vh,200px)] sm:px-6">
         <div className="mx-auto max-w-3xl">
-          <h1 className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>
+          <h1 data-snow="title" className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>
           <Composer kind={kind} value={prompt} onChange={setPrompt} onSubmit={generate} busy={busy} inputRef={inputRef} />
         </div>
         {assets?.length === 0 && pending.length === 0 && jobs.length === 0 ? (
-          <div className="mt-8">
+          <div className="relative z-[2] mt-8">
             <Empty kind={kind} title={`No ${KIND[kind].plural} yet`} />
           </div>
         ) : (
-          <div className={`mt-12 ${kind === "audio" ? "grid gap-3 md:grid-cols-2" : "columns-2 gap-3 md:columns-3 [&>*]:mb-3 [&>*]:break-inside-avoid"}`}>
+          <div className={`relative z-[2] mt-12 ${kind === "audio" ? "grid gap-3 md:grid-cols-2" : "columns-2 gap-3 md:columns-3 [&>*]:mb-3 [&>*]:break-inside-avoid"}`}>
             {jobs.map((j) => (
               <div key={j.job} role="status" className="generating flex flex-col justify-end rounded-2xl p-3" style={{ aspectRatio: ratioOf(j.aspect) }}>
                 <p className="line-clamp-3 text-[13px] font-medium leading-5 text-ink">{j.prompt}</p>
@@ -174,7 +174,7 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
 /** Frames in the shape of what's coming, while a list loads for the first time. */
 export function Waiting() {
   return (
-    <div className="mt-8 columns-2 gap-3 md:columns-3 [&>*]:mb-3" role="status" aria-label="Loading">
+    <div className="relative z-[2] mt-8 columns-2 gap-3 md:columns-3 [&>*]:mb-3" role="status" aria-label="Loading">
       {["1/1", "3/4", "16/9", "4/3", "1/1", "16/9"].map((r, i) => (
         <div key={i} className="skeleton rounded-2xl" style={{ aspectRatio: r }} />
       ))}

@@ -3,7 +3,7 @@
 import { memo, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
-import { AppWindow, Check, Copy, FileCode2, FileText, Shapes, SquareTerminal } from "lucide-react"
+import { AppWindow, Check, Copy, FileCode2, FileText, Presentation, Shapes, SquareTerminal, Table2 } from "lucide-react"
 import { artifactOf, type ArtifactView } from "@/lib/artifacts"
 
 export function CopyButton({ text, className = "" }: { text: string; className?: string }) {
@@ -25,16 +25,16 @@ export function CopyButton({ text, className = "" }: { text: string; className?:
   )
 }
 
-const VIEW_ICON: Record<ArtifactView, typeof AppWindow> = { html: AppWindow, react: AppWindow, svg: Shapes, script: SquareTerminal, python: SquareTerminal, markdown: FileText }
+const VIEW_ICON: Record<ArtifactView, typeof AppWindow> = { html: AppWindow, react: AppWindow, svg: Shapes, script: SquareTerminal, python: SquareTerminal, markdown: FileText, table: Table2, slides: Presentation }
 
 /**
  * Chat Markdown. ```prompt blocks are generation prompts the assistant wrote; `renderPrompt` turns
  * them into cards with studio actions. Pages, apps, drawings, programs and long files become cards
  * that open beside the chat (`onOpen`, lib/artifacts.ts). Other code blocks get a copy button.
  */
-export const Markdown = memo(function Markdown({ text, renderPrompt, onOpen }: { text: string; renderPrompt?: (prompt: string) => React.ReactNode; onOpen?: (code: string) => void }) {
+export const Markdown = memo(function Markdown({ text, renderPrompt, onOpen, paper }: { text: string; /** on a white page: no buttons, lib/print.tsx has the look */ paper?: boolean; renderPrompt?: (prompt: string) => React.ReactNode; onOpen?: (code: string) => void }) {
   return (
-    <div className="prose-art">
+    <div className={paper ? "doc" : "prose-art"}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -50,6 +50,7 @@ export const Markdown = memo(function Markdown({ text, renderPrompt, onOpen }: {
             const block = Boolean(lang) || raw.includes("\n")
             if (!block) return <code>{children}</code>
             const content = raw.replace(/\n$/, "")
+            if (paper) return <pre><code>{content}</code></pre>
             if (lang === "prompt" && renderPrompt) return <>{renderPrompt(content)}</>
             const artifact = onOpen && artifactOf(lang ?? "", (node?.data as { meta?: string } | undefined)?.meta ?? "", content)
             if (artifact) {

@@ -3,7 +3,7 @@
  * They are the reply's own fenced code blocks, so any model works and old chats have them too.
  * A block becomes an artifact when it can run or be shown, or is long enough to want its own space.
  */
-export type ArtifactView = "html" | "svg" | "react" | "script" | "python" | "markdown"
+export type ArtifactView = "html" | "svg" | "react" | "script" | "python" | "markdown" | "table" | "slides"
 
 export interface Artifact {
   id: string
@@ -36,13 +36,16 @@ const LANGS: Record<string, { ext: string; name: string; view?: ArtifactView }> 
   py: { ext: "py", name: "Program", view: "python" },
   markdown: { ext: "md", name: "Document", view: "markdown" },
   md: { ext: "md", name: "Document", view: "markdown" },
+  slides: { ext: "md", name: "Slides", view: "slides" },
+  marp: { ext: "md", name: "Slides", view: "slides" },
+  csv: { ext: "csv", name: "Table", view: "table" },
+  tsv: { ext: "tsv", name: "Table", view: "table" },
   css: { ext: "css", name: "Styles" },
   json: { ext: "json", name: "Data" },
   sql: { ext: "sql", name: "Query" },
   bash: { ext: "sh", name: "Commands" },
   sh: { ext: "sh", name: "Commands" },
   shell: { ext: "sh", name: "Commands" },
-  csv: { ext: "csv", name: "Data" },
   yaml: { ext: "yaml", name: "Config" },
   java: { ext: "java", name: "Code" },
   go: { ext: "go", name: "Code" },
@@ -59,7 +62,7 @@ const LANGS: Record<string, { ext: string; name: string; view?: ArtifactView }> 
 /** Lines from which a block with nothing to show still gets its own space. */
 const LONG = 14
 /** Short snippets of these stay in the reply. */
-const MIN_LINES: Partial<Record<ArtifactView, number>> = { script: 6, python: 4, markdown: 10, html: 3, react: 4 }
+const MIN_LINES: Partial<Record<ArtifactView, number>> = { script: 6, python: 4, markdown: 10, html: 3, react: 4, table: 3, slides: 3 }
 
 function titleOf(lang: string, meta: string, code: string) {
   const file = /(?:^|\s|title=|filename=)["']?([\w./-]+\.\w{1,5})["']?/.exec(meta)?.[1] ?? /^\s*(?:\/\/|#|<!--|\/\*)\s*([\w./-]+\.\w{1,5})\b/.exec(code)?.[1]
@@ -71,7 +74,7 @@ function titleOf(lang: string, meta: string, code: string) {
     const t = /<title>([^<]{1,80})<\/title>/i.exec(code)?.[1]?.trim()
     if (t) return t
   }
-  if (lang === "markdown" || lang === "md") {
+  if (["markdown", "md", "slides", "marp"].includes(lang)) {
     const t = /^#\s+(.{1,80})$/m.exec(code)?.[1]?.trim()
     if (t) return t
   }
@@ -130,6 +133,22 @@ export function artifactsIn(messageId: string, text: string): Artifact[] {
   return out
 }
 
+/** "source" is the file as it was written. */
+export type Format = "pdf" | "docx" | "xlsx" | "pptx" | "source"
+
+/** What an artifact can be saved as, the likeliest first. */
+export function formatsOf(a: Pick<Artifact, "view">): Format[] {
+  switch (a.view) {
+    case "markdown": return ["pdf", "docx", "source"]
+    case "slides": return ["pptx", "pdf", "source"]
+    case "table": return ["xlsx", "pdf", "source"]
+    case "html":
+    case "svg":
+    case "react": return ["source", "pdf"]
+    default: return ["source"]
+  }
+}
+
 const LOCAL_LINK = /<link\b[^>]*href=["'](?!https?:|\/\/|data:)[^"']+\.css["'][^>]*>/gi
 const LOCAL_SCRIPT = /<script\b[^>]*src=["'](?!https?:|\/\/|data:)[^"']+\.js["'][^>]*>\s*<\/script>/gi
 
@@ -143,8 +162,8 @@ export const fileName = (a: Artifact) => {
 // A preview is a page for an <iframe sandbox="allow-scripts …"> with no allow-same-origin: it has
 // its own empty origin, so it can't read the studio, its cookies or its storage.
 
-/** Reports errors to the panel, which checks they came from its own frame. */
-const REPORT = `<script>(function(){var send=function(t){try{parent.postMessage({jabrodArtifact:"error",text:String(t).slice(0,600)},"*")}catch(e){}};
+/** Reports errors to the panel, which checks they came from its own frame, and prints when the panel asks. */
+const REPORT = `<style>@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style><script>(function(){addEventListener("message",function(e){if(e.source===parent&&e.data==="jabrodPrint")print()});var send=function(t){try{parent.postMessage({jabrodArtifact:"error",text:String(t).slice(0,600)},"*")}catch(e){}};
 addEventListener("error",function(e){send(e.message||"A file this needs didn't load.")});addEventListener("unhandledrejection",function(e){send(e.reason&&e.reason.message||e.reason)});})();</script>`
 
 const safe = (js: string) => js.replace(/<\/(script)/gi, "<\\/$1")
@@ -222,7 +241,7 @@ export async function reactPreview(source: string) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${REPORT}${importMap(packages)}<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script><style>body{margin:0;background:#fff;color:#111;font-family:system-ui,sans-serif}</style></head><body><div id="root"></div><script type="module">${safe(main.code + mount)}</script></body></html>`
 }
 
-const TERMINAL = `<meta charset="utf-8"><style>body{margin:0;padding:16px;background:#070b14;color:#f7f7f7;font:13px/1.6 ui-monospace,monospace}#out{white-space:pre-wrap;word-break:break-word}.err{color:#ff9a55}</style>${REPORT}`
+const TERMINAL = `<meta charset="utf-8"><style>body{margin:0;padding:16px;background:#050506;color:#f7f7f7;font:13px/1.6 ui-monospace,monospace}#out{white-space:pre-wrap;word-break:break-word}.err{color:#ff9a55}</style>${REPORT}`
 const PRINT = `const out=document.getElementById("out");const print=(t,err)=>{const d=document.createElement("div");d.textContent=t;if(err)d.className="err";out.append(d)};`
 
 export async function scriptPreview(source: string) {

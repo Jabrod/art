@@ -2,12 +2,13 @@
 
 /** The space beside a chat where what the assistant built runs, and can be read, edited and saved. */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Check, Copy, Download, Loader2, Maximize2, Minimize2, RotateCw, Undo2, Wrench } from "lucide-react"
-import { fileName, previewOf, type Artifact, type Part } from "@/lib/artifacts"
+import { Check, Copy, Loader2, Maximize2, Minimize2, RotateCw, Undo2, Wrench } from "lucide-react"
+import { previewOf, type Artifact, type Part } from "@/lib/artifacts"
 import { morph, usePresence } from "@/lib/motion"
 import { Segmented } from "@/components/ui/Segmented"
 import { Select } from "@/components/ui/Select"
-import { Markdown } from "./Markdown"
+import { DocView, SlidesView, TableView } from "./Papers"
+import { SaveMenu } from "./SaveMenu"
 import { Close } from "@/components/ui/Close"
 
 interface Props {
@@ -25,6 +26,9 @@ interface Props {
   leaving?: true
 }
 
+/** Shown as pages, not run. */
+const PAPERS: (Artifact["view"])[] = ["markdown", "table", "slides"]
+
 const VIEWS = [
   { value: "preview" as const, label: "Preview" },
   { value: "code" as const, label: "Code" },
@@ -36,6 +40,9 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
   const [full, setFull] = useState(false)
   const [run, setRun] = useState(0)
   const [copied, setCopied] = useState(false)
+  /** goes up each time the running preview should print */
+  const [prints, setPrints] = useState(0)
+  const printed = useRef(0)
   const code = (a && edits[a.id]) ?? a?.code ?? ""
   // the code streams in; the preview opens when it is whole
   const showing = a?.view && a.complete ? tab : "code"
@@ -58,15 +65,6 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
     return { lang: p.lang, code: (own && edits[own.id]) ?? p.code }
   })
 
-  const download = () => {
-    const href = URL.createObjectURL(new Blob([code], { type: "text/plain" }))
-    const link = document.createElement("a")
-    link.href = href
-    link.download = fileName(a)
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(href), 5000)
-  }
-
   return (
     <section
       aria-label={a.title}
@@ -82,7 +80,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
         {a.view && a.complete && (
           <Segmented small label="View" value={showing} onChange={setTab} items={VIEWS} className="mx-1 !bg-paper" />
         )}
-        {showing === "preview" && a.view !== "markdown" && (
+        {showing === "preview" && !PAPERS.includes(a.view!) && (
           <button className="icon-btn" onClick={() => setRun((r) => r + 1)} aria-label="Run again" title="Run again">
             <RotateCw className="size-4" />
           </button>
@@ -105,18 +103,25 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
         >
           {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
         </button>
-        <button className="icon-btn" onClick={download} aria-label="Download" title="Download">
-          <Download className="size-4" />
-        </button>
         {!overlay && (
           <button className="icon-btn max-lg:hidden" onClick={() => morph(() => setFull((f) => !f))} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}>
             {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
           </button>
         )}
+        <div className="ml-1.5">
+          <SaveMenu
+            artifact={a}
+            code={code}
+            onPrint={() => {
+              setTab("preview")
+              setPrints((n) => n + 1)
+            }}
+          />
+        </div>
         <Close small className="ml-1.5" onClick={onClose} />
       </div>
       {showing === "preview" ? (
-        <Preview key={`${a.id}-${run}`} artifact={a} code={code} parts={parts} onFix={onFix} />
+        <Preview key={`${a.id}-${run}`} artifact={a} code={code} parts={parts} onFix={onFix} prints={prints} printed={printed} />
       ) : (
         <textarea
           key={a.id}
@@ -142,7 +147,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
   )
 }
 
-function Preview({ artifact, code, parts, onFix }: { artifact: Artifact; code: string; parts: Part[]; onFix?: Props["onFix"] }) {
+function Preview({ artifact, code, parts, onFix, prints, printed }: { artifact: Artifact; code: string; parts: Part[]; prints: number; printed: React.RefObject<number>; onFix?: Props["onFix"] }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [doc, setDoc] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -151,7 +156,7 @@ function Preview({ artifact, code, parts, onFix }: { artifact: Artifact; code: s
   const files = useMemo(() => JSON.stringify(parts), [parts])
 
   useEffect(() => {
-    if (artifact.view === "markdown") return
+    if (PAPERS.includes(artifact.view)) return
     let live = true
     setError(null)
     previewOf({ view: artifact.view, code }, JSON.parse(files))
@@ -171,14 +176,17 @@ function Preview({ artifact, code, parts, onFix }: { artifact: Artifact; code: s
     return () => window.removeEventListener("message", heard)
   }, [])
 
-  if (artifact.view === "markdown")
-    return (
-      <div className="min-h-0 flex-1 overflow-y-auto p-6 scroll-thin sm:p-10">
-        <div className="mx-auto max-w-2xl">
-          <Markdown text={code} />
-        </div>
-      </div>
-    )
+  // asked to print: at once when it is running, or as soon as it is
+  useEffect(() => {
+    if (!ready || printed.current === prints) return
+    printed.current = prints
+    const t = setTimeout(() => frame.current?.contentWindow?.postMessage("jabrodPrint", "*"), 400)
+    return () => clearTimeout(t)
+  }, [ready, prints, printed])
+
+  if (artifact.view === "markdown") return <DocView code={code} />
+  if (artifact.view === "table") return <TableView code={code} />
+  if (artifact.view === "slides") return <SlidesView code={code} />
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">

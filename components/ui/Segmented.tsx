@@ -10,7 +10,7 @@ export interface Segment<T extends string> {
 }
 
 /** A row of choices with a marker that slides to the one that's on. */
-export function Segmented<T extends string>({ value, onChange, items, label, small, className = "" }: { value: T; onChange: (v: T) => void; items: Segment<T>[]; label: string; small?: boolean; className?: string }) {
+export function Segmented<T extends string>({ value, onChange, items, label, small, bare, className = "" }: { value: T; onChange: (v: T) => void; items: Segment<T>[]; label: string; small?: boolean; /** no ground of its own */ bare?: boolean; className?: string }) {
   const row = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<{ x: number; w: number } | null>(null)
   const names = items.map((i) => i.label).join()
@@ -29,7 +29,7 @@ export function Segmented<T extends string>({ value, onChange, items, label, sma
   }, [value, names])
 
   return (
-    <div ref={row} role="group" aria-label={label} className={`relative inline-flex max-w-full overflow-x-auto rounded-full bg-paper-2 p-1 shadow-[inset_0_0_0_1px_var(--line)] [scrollbar-width:none] ${className}`}>
+    <div ref={row} role="group" aria-label={label} className={`relative inline-flex max-w-full overflow-x-auto rounded-full p-1 ${bare ? "" : "bg-paper-2 shadow-[inset_0_0_0_1px_var(--line)]"} [scrollbar-width:none] ${className}`}>
       {at && <span aria-hidden className="absolute inset-y-1 left-0 rounded-full bg-ink transition-[transform,width] duration-300" style={{ width: at.w, transform: `translateX(${at.x}px)` }} />}
       {items.map((i) => {
         const on = i.value === value

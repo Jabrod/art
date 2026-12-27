@@ -6,7 +6,8 @@
 import { upload as blobUpload } from "@vercel/blob/client"
 import type { AssetRef, BoardDoc } from "@/lib/board"
 import { parseBoardDoc } from "@/lib/board"
-import { ArtError, type Board, type BoardStore, type BoardSummary, type Chat, type ChatMessage, type LibraryAsset, type Me, type Models, type SaveResult } from "./types"
+import { splitEvents } from "@/lib/chat-events"
+import { ArtError, type Board, type BoardStore, type BoardSummary, type Chat, type ChatMessage, type AppOffer, type Ask, type ChatEvent, type ConnectedApp, type LibraryAsset, type MarketSkill, type Me, type Models, type SaveResult } from "./types"
 
 const BASE = `${process.env.NEXT_PUBLIC_ART_API ?? ""}/api/art`
 
@@ -129,14 +130,23 @@ export const remoteStore: BoardStore = {
   deleteChat: async (id) => {
     await call(`/chats/${id}`, { method: "DELETE" })
   },
-  sendMessage: async (chatId, content, model, onDelta, signal, options) => {
+  answerAsk: async (chatId, askId, allow) => (await call<{ ask: Ask }>(`/chats/${chatId}/asks`, { method: "POST", json: { ask: askId, allow } })).ask,
+  listApps: () => call<{ apps: ConnectedApp[]; offers: AppOffer[] }>("/apps"),
+  connectApp: (app) => call<{ app?: ConnectedApp; signIn?: string }>("/apps", { method: "POST", json: app }),
+  disconnectApp: async (id) => {
+    await call(`/apps/${id}`, { method: "DELETE" })
+  },
+  listSkills: async () => (await call<{ skills: MarketSkill[] }>("/skills")).skills,
+  skillText: async (id) => (await call<{ text: string }>(`/skills/${id.split("/").map(encodeURIComponent).join("/")}`)).text,
+  sendMessage: async (chatId, content, model, onDelta, signal, options, on) => {
     let res: Response
     try {
       res = await fetch(`${BASE}/chats/${chatId}/messages`, {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ content, model, ...options }),
+        // a picture's address is the server's to know
+        body: JSON.stringify({ content, model, ...options, events: true, files: options?.files?.map((f) => (f.kind === "image" ? { kind: f.kind, name: f.name, assetId: f.assetId } : f)) }),
         signal,
       })
     } catch (error) {
@@ -148,13 +158,16 @@ export const remoteStore: BoardStore = {
       throw new ArtError(body?.error_description ?? `Something went wrong (${res.status}). Try again.`, body?.error ?? "error", res.status)
     }
     const title = decodeURIComponent(res.headers.get("x-chat-title") ?? "")
+    const saved = res.headers.get("x-message-id")
+    if (saved) on?.saved?.(saved)
+    const words = splitEvents(onDelta, (e) => on?.event?.(e))
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     try {
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        onDelta(decoder.decode(value, { stream: true }))
+        words(decoder.decode(value, { stream: true }))
       }
     } catch (error) {
       if ((error as Error).name !== "AbortError") throw new ArtError("The reply was cut off. Try again.", "network")

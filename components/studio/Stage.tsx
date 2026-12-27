@@ -17,6 +17,7 @@ import type { StudioKind } from "@/lib/kinds"
 import { useReducedMotion } from "@/lib/motion"
 import { Close } from "@/components/ui/Close"
 import { Painted } from "@/components/ui/Logo"
+import { StageSnow } from "./StageSnow"
 
 const HOLD = 9000
 const LETTER = 34
@@ -114,7 +115,7 @@ export const Stage = memo(function Stage({ kind, onUse, plain, className = "" }:
   const card = "flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 text-left transition-colors"
 
   return (
-    <div className={`absolute inset-x-0 top-0 overflow-hidden ${className}`}>
+    <div data-stage className={`absolute inset-x-0 top-0 overflow-hidden ${className}`}>
       <div className="absolute inset-0" aria-hidden>
         {/* ends short of the edge, under solid ground, so no line of it shows there */}
         <div className="absolute inset-x-0 top-0 bottom-2 overflow-hidden">
@@ -124,10 +125,11 @@ export const Stage = memo(function Stage({ kind, onUse, plain, className = "" }:
         </div>
         {/* the page rises over the lower part, so type sits on a dark ground */}
         <div className="absolute inset-0 bg-[#04122a]/25" />
+        <StageSnow kind={kind} />
         <div className="absolute inset-x-0 -bottom-px h-3/4 bg-linear-to-t from-paper from-3% via-paper/80 via-45% to-transparent" />
       </div>
       {caption && (
-        <div aria-hidden={onUse ? undefined : true} className="fade absolute right-4 top-4 flex max-w-[min(440px,calc(100%-2rem))] items-center gap-1 rounded-2xl bg-[#06101f]/80 p-1.5 text-[13.5px] leading-5 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] sm:right-6 sm:top-6">
+        <div aria-hidden={onUse ? undefined : true} className="fade absolute right-4 top-4 z-[2] flex max-w-[min(440px,calc(100%-2rem))] items-center gap-1 rounded-2xl bg-black/75 p-1.5 text-[13.5px] leading-5 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] sm:right-6 sm:top-6">
           {!onUse ? (
             <div className={card}>{text}</div>
           ) : scene.href ? (

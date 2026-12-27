@@ -88,6 +88,8 @@ export interface ChatModel {
    * sets how much); "on" / "off" = it can be switched, and this is how it starts. Absent = it doesn't.
    */
   thinking?: "always" | "on" | "off"
+  /** It can look at pictures. Absent = not known, so it is tried. */
+  vision?: boolean
 }
 
 /** Sent with a chat message, only when the model's entry above says it takes them. */
@@ -96,7 +98,70 @@ export interface ChatOptions {
   thinking?: boolean
 }
 
+/** What a chat message can carry besides words. The studio shows a control only for what the API says it takes. */
+export type ChatFeature = "files" | "skills" | "search" | "edit" | "tools" | "apps"
+
+/** The text of a document, or a picture from the Library. */
+export type ChatFile = { kind: "text"; name: string; text?: string; /** only the first part of it */ cut?: boolean } | { kind: "image"; name: string; assetId?: string; url?: string }
+
+export interface MessageExtras extends ChatOptions {
+  files?: ChatFile[]
+  skills?: { name: string; text: string }[]
+  search?: boolean
+  /** ids of the connected apps it may use */
+  apps?: string[]
+  /** An earlier message of the person's that this one takes the place of, with all that followed. Files and skills left out stay as they were. */
+  replace?: string
+}
+
+/** Something the assistant did on its way to a reply. */
+export interface Step {
+  tool: "search" | "read" | "image" | "app"
+  text: string
+  url?: string
+}
+
+/** Something it wants to change in a connected app. Nothing happens until the person allows it. */
+export interface Ask {
+  id: string
+  app: string
+  tool: string
+  args: Record<string, unknown>
+  state: "waiting" | "done" | "failed" | "no"
+  result?: string
+}
+
+/** What arrives between the words of a reply. */
+export type ChatEvent = { step: Step } | { ask: Ask } | { asset: LibraryAsset }
+
+export interface ConnectedApp {
+  id: string
+  name: string
+  url: string
+  /** how many things it can look up, and how many it can change */
+  reads: number
+  writes: number
+  /** its sign-in has run out */
+  signIn?: boolean
+}
+export interface AppOffer {
+  name: string
+  url: string
+  line: string
+}
+
+/** A skill on Jabrod's Marketplace that works in a chat. */
+export interface MarketSkill {
+  /** author/name */
+  id: string
+  name: string
+  line: string
+  ask?: string
+  author: string
+}
+
 export interface Models {
+  features?: ChatFeature[]
   chat: ChatModel[]
   image: ImageModel[]
   video: VideoModel[]
@@ -151,6 +216,15 @@ export interface ChatMessage {
   id: string
   role: "user" | "assistant"
   content: string
+  files?: ChatFile[]
+  /** names of the skills it was sent with */
+  skills?: string[]
+  search?: boolean
+  steps?: Step[]
+  asks?: Ask[]
+  assets?: LibraryAsset[]
+  /** the server's id, for a message sent while this chat was open */
+  saved?: string
   model?: string | null
   createdAt: string
 }
@@ -188,6 +262,14 @@ export interface BoardStore {
   getChat(id: string): Promise<{ chat: Chat; messages: ChatMessage[] }>
   updateChat(id: string, change: { title?: string; model?: string }): Promise<Chat>
   deleteChat(id: string): Promise<void>
-  /** Sends a message and streams the reply into onDelta. Resolves with the chat's title. */
-  sendMessage(chatId: string, content: string, model: string, onDelta: (text: string) => void, signal?: AbortSignal, options?: ChatOptions): Promise<{ title: string }>
+  listSkills(): Promise<MarketSkill[]>
+  skillText(id: string): Promise<string>
+  /** Sends a message and streams the reply into onDelta. Resolves with the chat's title. onSaved gets the message's id. */
+  sendMessage(chatId: string, content: string, model: string, onDelta: (text: string) => void, signal?: AbortSignal, options?: MessageExtras, on?: { saved?: (id: string) => void; event?: (e: ChatEvent) => void }): Promise<{ title: string }>
+  /** Answers what the assistant asked to do in an app. */
+  answerAsk(chatId: string, askId: string, allow: boolean): Promise<Ask>
+  listApps(): Promise<{ apps: ConnectedApp[]; offers: AppOffer[] }>
+  /** Connects an app, or gives the address where the person signs in to it. */
+  connectApp(app: { name?: string; url: string; key?: string; back: string }): Promise<{ app?: ConnectedApp; signIn?: string }>
+  disconnectApp(id: string): Promise<void>
 }

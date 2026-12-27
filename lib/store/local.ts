@@ -106,6 +106,14 @@ export const localStore: BoardStore = {
     throw new ArtError("Chats need a Jabrod account.", "local_mode")
   },
   deleteChat: async () => {},
+  listSkills: async () => [],
+  skillText: async () => "",
+  listApps: async () => ({ apps: [], offers: [] }),
+  connectApp: async () => ({}),
+  disconnectApp: async () => {},
+  answerAsk: async () => {
+    throw new ArtError("Chats need a Jabrod account.", "local_mode")
+  },
   sendMessage: async () => {
     throw new ArtError("The assistant runs on art.jabrod.com with a Jabrod account. This studio is in local mode.", "local_mode")
   },

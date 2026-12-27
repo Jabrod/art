@@ -5,13 +5,15 @@
  * The chat, the Image, Video and Voice pages and a board's assistant all use it. Models and options come from
  * the API's model list (lib/maker.ts).
  */
-import { useEffect } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { ArrowUp, Clock, Layers, Loader2, Lock, Mic, Monitor, RectangleHorizontal, Square, Volume2, VolumeX } from "lucide-react"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { KIND, STUDIO_KINDS, type StudioKind } from "@/lib/kinds"
 import { costOf, pickChat, pickImage, pickVideo, pickVoice, useMaker, videoLocked, videoModelChange } from "@/lib/maker"
 import type { MakeRequest } from "@/lib/making"
+import { useSkills, STUDIO_SKILLS, type Skill } from "@/lib/skills"
 import type { ChatOptions, Models } from "@/lib/store"
+import { OnMessage, PlusMenu, SkillSuggest, type Extras } from "./Attach"
 import { ModelPicker } from "@/components/ui/ModelPicker"
 import { Segmented } from "@/components/ui/Segmented"
 import { Select } from "@/components/ui/Select"
@@ -47,10 +49,12 @@ interface Props {
   onChatModel?: (id: string) => void
   compact?: boolean
   rows?: number
+  /** what a chat message can carry besides words */
+  extras?: Extras
   inputRef: React.RefObject<HTMLTextAreaElement | null>
 }
 
-export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop, chatModel, onChatModel, compact, rows = 3, inputRef }: Props) {
+export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop, chatModel, onChatModel, compact, rows = 3, extras, inputRef }: Props) {
   const models = useApp((s) => s.models)
   const credits = useApp((s) => s.me?.credits)
   const openPlans = useApp((s) => s.openPlans)
@@ -66,6 +70,29 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
   const ready = kind === "chat" ? Boolean(chat) : kind === "image" ? Boolean(image) : kind === "video" ? Boolean(video) : Boolean(voice)
   const max = kind === "video" ? 2000 : kind === "chat" ? 40_000 : 4000
 
+  const more = kind === "chat" ? extras : undefined
+  const reading = more?.attached.some((a) => !a.files) || more?.skills.some((k) => !k.text)
+  const filled = Boolean(value.trim() || more?.attached.length) && !reading
+
+  // "/" at the start picks a skill
+  const slash = more?.features.includes("skills") ? /^\/([^\s/]*)$/.exec(value)?.[1].toLowerCase() : undefined
+  const { mine, market, load } = useSkills()
+  const [at, setAt] = useState(0)
+  const [shut, setShut] = useState(false)
+  const slashing = slash !== undefined
+  useEffect(() => {
+    if (slashing) load()
+    setShut(false)
+  }, [slashing, load])
+  useEffect(() => setAt(0), [slash])
+  const found = useMemo(() => (slash === undefined ? [] : [...mine, ...STUDIO_SKILLS, ...(market ?? [])].filter((k) => k.name.toLowerCase().replace(/ /g, "").includes(slash) || k.name.toLowerCase().includes(slash)).slice(0, 6)), [slash, mine, market])
+  const suggest = slashing && !shut
+  const pickSkill = (k: Skill) => {
+    onChange("")
+    if (!more?.skills.some((x) => x.id === k.id)) more?.onSkill(k)
+    inputRef.current?.focus()
+  }
+
   // grow with the text, where the browser can't do it by itself (field-sizing)
   useEffect(() => {
     const t = inputRef.current
@@ -75,29 +102,65 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
   }, [value, kind, inputRef])
 
   return (
-    <div data-kind={kind} className={`w-full ${compact ? "" : "vt-composer"}`}>
-      {onKind && (
-        <Segmented
-          label="Make"
-          small={compact}
-          value={kind}
-          onChange={(k) => {
-            onKind(k)
-            inputRef.current?.focus()
+    <div data-kind={kind} className={`w-full ${compact ? "relative" : "vt-composer relative z-[3]"}`}>
+      {suggest && more && (
+        <SkillSuggest
+          list={found}
+          at={at}
+          onPick={pickSkill}
+          onAll={() => {
+            onChange("")
+            more.onSkills()
           }}
-          items={TABS}
-          className="mb-2"
         />
       )}
-      <div className="rounded-[26px] bg-paper-2 p-2.5 shadow-[inset_0_0_0_1px_var(--line-strong),var(--lift-high)] transition-shadow focus-within:shadow-[inset_0_0_0_1.5px_var(--color-blue),var(--lift-high)]">
+      <div data-snow="ledge" className={`composer rounded-[28px] bg-black ${compact ? "p-2" : "p-2.5"}`}>
+        {onKind && (
+          <Segmented
+            label="Make"
+            small={compact || rows === 1}
+            bare
+            value={kind}
+            onChange={(k) => {
+              onKind(k)
+              inputRef.current?.focus()
+            }}
+            items={TABS}
+            className={compact ? "" : "-ml-0.5 mb-1"}
+          />
+        )}
+        {more && <OnMessage {...more} />}
         <textarea
           ref={inputRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onPaste={(e) => {
+            const files = [...e.clipboardData.files]
+            // copied cells and slides bring a picture of themselves along with their text
+            if (!files.length || !extras?.features.includes("files") || e.clipboardData.types.includes("text/plain")) return
+            e.preventDefault()
+            extras.onAttach(files)
+          }}
+          aria-controls={suggest ? "skill-suggest" : undefined}
+          aria-activedescendant={suggest && found[at] ? `skill-${at}` : undefined}
           onKeyDown={(e) => {
+            if (suggest) {
+              if (e.key === "Escape") {
+                e.stopPropagation()
+                return setShut(true)
+              }
+              if (found.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                e.preventDefault()
+                return setAt((i) => (i + (e.key === "ArrowDown" ? 1 : found.length - 1)) % found.length)
+              }
+              if (found[at] && (e.key === "Enter" || e.key === "Tab") && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                return pickSkill(found[at])
+              }
+            }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              if (value.trim() && ready && !busy && !locked && !onStop) onSubmit()
+              if (filled && ready && !busy && !locked && !onStop) onSubmit()
             }
           }}
           rows={compact ? 2 : rows}
@@ -105,10 +168,11 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
           placeholder={KIND[kind].placeholder}
           aria-label={KIND[kind].placeholder}
           style={{ minHeight: `${(compact ? 2 : rows) * (compact ? 24 : 28) + 6}px` }}
-          className={`block max-h-[260px] w-full resize-none bg-transparent px-2.5 pt-1.5 text-ink [field-sizing:content] placeholder:text-[var(--faint)] scroll-thin ${compact ? "text-[15px] leading-6" : "text-[17px] leading-7"}`}
+          className={`block max-h-[260px] w-full resize-none bg-transparent px-3 pt-1.5 text-ink [field-sizing:content] placeholder:text-[var(--faint)] scroll-thin ${compact ? "text-[15px] leading-6" : "text-[18px] leading-7 tracking-[-0.01em]"}`}
         />
         <div className="mt-2 flex items-end gap-2">
           <div key={kind} className="fade flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            {more && <PlusMenu {...more} />}
             {kind === "chat" && chat && <ModelPicker kind="chat" models={models} value={chat.id} onChange={(id) => onChatModel?.(id)} chat={chat} options={options} onOptions={setOption} />}
             {kind === "image" && image && (
               <>
@@ -151,8 +215,8 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
               <button
                 type="button"
                 onClick={onStop ?? onSubmit}
-                disabled={!onStop && (!value.trim() || !ready || busy)}
-                className="grid size-11 shrink-0 place-items-center rounded-full bg-act text-on transition-[background-color,color,transform] duration-200 enabled:hover:bg-act-hi enabled:active:scale-90 disabled:cursor-not-allowed disabled:bg-ink/10 disabled:text-ink/50"
+                disabled={!onStop && (!filled || !ready || busy)}
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-act text-on transition-[background-color,color,transform] duration-200 enabled:hover:bg-act-hi enabled:active:scale-90 disabled:cursor-not-allowed disabled:bg-act/20 disabled:text-act"
                 aria-label={onStop ? "Stop" : kind === "chat" ? "Send" : `Make it${cost !== undefined ? `, ${creditLabel(cost)}` : ""}`}
                 title={onStop ? "Stop" : kind === "chat" ? "Send" : `Make it${cost !== undefined ? ` (${creditLabel(cost)})` : ""}`}
               >

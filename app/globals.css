@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Jabrod Art Studio, in the look of jabrod.com/art: deep blue-black surfaces, white type, and two
+ * Jabrod Art Studio, in the look of jabrod.com/art: black surfaces, white type, the painted logo, and two
  * accents. Orange is the action (one main
  * button on a screen); blue is state (selected, focused, linked, playing). The colour on screen is
  * the person's own images and videos.
@@ -10,11 +10,11 @@
  * Pairings are checked for WCAG AA in tests/colour.test.ts.
  */
 @theme {
-  --color-paper: #070b14; /* the page */
-  --color-paper-2: #0d1422; /* raised: cards, panels, the sidebar */
-  --color-paper-3: #1a2539; /* wells, selected rows, the person's own messages */
+  --color-paper: #050506; /* the page */
+  --color-paper-2: #0d0d10; /* raised: cards, panels, the sidebar */
+  --color-paper-3: #1d1d23; /* wells, selected rows, the person's own messages */
   --color-ink: #f7f7f7; /* type */
-  --color-on: #070b14; /* type on an accent */
+  --color-on: #050506; /* type on an accent */
 
   --color-cream: #f3eee2; /* the logo */
 
@@ -34,8 +34,8 @@
 :root {
   color-scheme: dark;
   --kind: var(--color-ink);
-  --line: rgb(190 215 255 / 0.13);
-  --line-strong: rgb(190 215 255 / 0.22);
+  --line: rgb(255 255 255 / 0.13);
+  --line-strong: rgb(255 255 255 / 0.22);
   --muted: rgb(255 255 255 / 0.74);
   --faint: rgb(255 255 255 / 0.58);
   --lift: 0 12px 30px -12px rgb(0 0 0 / 0.7);
@@ -292,6 +292,13 @@ body {
 .stage-scene {
   animation: appear 1600ms ease-in-out backwards;
 }
+/* White snow can't be seen on white letters, so a title is a cool grey under it (StageSnow.tsx). */
+[data-snow="title"] {
+  transition: color 1.2s;
+}
+[data-winter] [data-snow="title"] {
+  color: #ccd3de;
+}
 @keyframes speak {
   50% {
     transform: scaleY(0.35);
@@ -464,6 +471,75 @@ body {
 }
 .prose-art hr {
   border-color: var(--line);
+}
+
+/* The prompt box: black, lit along its top edge, and blue while it's being written in. */
+.composer {
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 30px 80px -24px rgb(0 0 0 / 0.95);
+  transition: box-shadow 260ms var(--ease-out);
+}
+.composer:has(textarea:focus) {
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-blue),
+    0 0 0 5px rgb(90 169 255 / 0.16),
+    0 30px 80px -24px rgb(0 0 0 / 0.95);
+}
+
+/* Suggestion drawings (components/chat/SuggestionArt.tsx): one part moves under the pointer. */
+.tile :is(.tile-slide, .tile-lift, .tile-grow, .tile-drift, .tile-near) {
+  transition: transform 700ms var(--ease-out);
+}
+.tile:is(:hover, :focus-visible) .tile-slide {
+  transform: translateX(14px);
+}
+.tile:is(:hover, :focus-visible) .tile-lift {
+  transform: translateY(-5px);
+}
+.tile-grow {
+  transform-origin: 58px 0;
+}
+.tile:is(:hover, :focus-visible) .tile-grow {
+  transform: scaleX(1.18);
+}
+.tile:is(:hover, :focus-visible) .tile-drift {
+  transform: translateX(-14px);
+  transition-duration: 2s;
+}
+.tile:is(:hover, :focus-visible) .tile-near {
+  transform: translate(3px, 5px) scale(1.06);
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+.tile:is(:hover, :focus-visible) .tile-blink {
+  animation: blink 900ms steps(1) infinite;
+}
+@keyframes fall {
+  from {
+    transform: translateY(-10px);
+  }
+  to {
+    transform: translateY(14px);
+  }
+}
+.tile:is(:hover, :focus-visible) .tile-fall {
+  animation: fall 600ms linear infinite;
+}
+.tile:is(:hover, :focus-visible) .tile-bob {
+  --bob: -5px;
+  animation: bob 1.8s ease-in-out infinite;
+}
+.tile-voice {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.tile:is(:hover, :focus-visible) .tile-voice {
+  animation: speak 900ms ease-in-out infinite;
 }
 
 /* ── Shared controls ───────────────────────────────────────────────────────── */

@@ -113,16 +113,16 @@ function SignIn({ href }: { href: string }) {
     <div className="fade relative h-dvh overflow-y-auto bg-paper">
       <Stage className="h-dvh" />
       <div className="relative flex min-h-dvh flex-col justify-end gap-8 p-6 pt-28 sm:p-12 lg:flex-row lg:items-end lg:justify-between">
-        <h1 aria-label="Jabrod Art Studio: chat, image, video, voice" className="font-display text-[clamp(3.6rem,13vh,8.5rem)] !leading-[0.92]">
+        <h1 data-snow="title" aria-label="Jabrod Art Studio: chat, image, video, voice" className="font-display text-[clamp(3.6rem,13vh,8.5rem)] !leading-[0.92]">
           {STUDIO_KINDS.map((k) => (
             <span key={k} className="block" aria-hidden>
               {KIND[k].label}
             </span>
           ))}
         </h1>
-        <div className="lg:w-80">
+        <div className="relative z-[2] lg:w-80">
           <Logo large />
-          <a href={href} className="btn-primary mt-5 !h-12 w-full !text-[16px]">
+          <a href={href} data-snow="ledge" className="btn-primary mt-5 !h-12 w-full !text-[16px]">
             Sign in to Jabrod
           </a>
           <InstallButton className="btn-ghost mt-2 !h-11 w-full" />
