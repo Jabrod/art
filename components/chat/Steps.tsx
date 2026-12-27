@@ -121,7 +121,7 @@ function Row({ s }: { s: LogStep }) {
   }
   if (s.url && !s.open)
     return (
-      <a href={s.url} target="_blank" rel="noreferrer noopener" className={`${look} transition-colors hover:bg-ink/[0.07]`}>
+      <a href={s.url} data-web target="_blank" rel="noreferrer noopener" className={`${look} transition-colors hover:bg-ink/[0.07]`}>
         {inside}
       </a>
     )

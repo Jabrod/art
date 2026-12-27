@@ -35,7 +35,10 @@ export function WordView({ bytes, name, onFail }: Props) {
       await renderAsync(new Blob([bytes]), body, styles, { inWrapper: false, useBase64URL: true, renderAltChunks: false, className: "docx" })
       if (!live) return
       for (const a of body.querySelectorAll("a")) {
-        if (/^(https?:|mailto:)/i.test(a.getAttribute("href") ?? "")) Object.assign(a, { target: "_blank", rel: "noopener noreferrer" })
+        if (/^(https?:|mailto:)/i.test(a.getAttribute("href") ?? "")) {
+          Object.assign(a, { target: "_blank", rel: "noopener noreferrer" })
+          a.dataset.web = ""
+        }
         else a.removeAttribute("href")
       }
       const own = document.createElement("style")

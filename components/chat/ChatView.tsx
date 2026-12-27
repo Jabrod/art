@@ -12,7 +12,7 @@ import { BASE, useApp } from "@/lib/app-state"
 import { artifactsIn, gather, type Artifact } from "@/lib/artifacts"
 import { filesIn } from "@/lib/project"
 import type { AssetRef } from "@/lib/board"
-import { pageOf, useBrowser } from "@/lib/browse"
+import { addressOf, pageOf, useBrowser } from "@/lib/browse"
 import { firstAssets, assetsKey, keepChat, keptChat, loadChat, useKept } from "@/lib/kept"
 import { KIND, type StudioKind } from "@/lib/kinds"
 import { CHAT_MODEL_KEY, pickChat, pickImage, pickVideo, pickVoice, useMaker, videoModelChange } from "@/lib/maker"
@@ -123,6 +123,17 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     if (panelRef.current || window.innerWidth < 1024 || compact) setOpenArtifact(id)
     else morph(() => setOpenArtifact(id))
   }, [openWeb, compact])
+  /** A web link in the chat, or in what is open beside it, opens in the browser here. With Ctrl or the middle button it still gets a tab of its own. */
+  const followHere = (e: React.MouseEvent) => {
+    if (!canBrowse || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+    // a document's links are in a tree of their own
+    const link = e.nativeEvent.composedPath().find((n): n is HTMLAnchorElement => n instanceof HTMLAnchorElement)
+    const href = link?.getAttribute("href") ?? ""
+    const url = link?.dataset.web !== undefined && /^https?:/i.test(href) && addressOf(href)
+    if (!url) return
+    e.preventDefault()
+    showBrowser(url)
+  }
   const extras = { ...added, onBrowser: canBrowse ? () => showBrowser() : undefined }
   const pickPart = useCallback((p: Part, of: string) => {
     onPart(p, of)
@@ -755,7 +766,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
 
   if (empty && !compact)
     return (
-      <div className="relative flex h-full" {...drop}>
+      <div className="relative flex h-full" onClick={followHere} {...drop}>
       {layers}
       <div className="relative h-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden scroll-thin [scrollbar-width:none]" data-kind={kind}>
         <Stage kind={kind} className="h-[min(74vh,720px)]" />
@@ -813,7 +824,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   )
 
   return (
-    <div className="relative flex h-full" {...drop}>
+    <div className="relative flex h-full" onClick={followHere} {...drop}>
       {layers}
       <div className="flex min-w-0 flex-1 flex-col">
         {!compact && (

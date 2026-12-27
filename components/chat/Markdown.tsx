@@ -73,7 +73,7 @@ export const Markdown = memo(function Markdown({ text, renderPrompt, onOpen, fol
         remarkPlugins={[remarkGfm]}
         components={{
           a: ({ href, children }) => (
-            <a href={href} target="_blank" rel="noreferrer noopener">
+            <a href={href} data-web target="_blank" rel="noreferrer noopener">
               {children}
             </a>
           ),
