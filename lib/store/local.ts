@@ -113,6 +113,9 @@ export const localStore: BoardStore = {
   skillText: async () => "",
   listApps: async () => ({ apps: [], offers: [] }),
   connectApp: async () => ({}),
+  startApp: async () => {
+    throw new ArtError("There is no computer here.", "unavailable")
+  },
   disconnectApp: async () => {},
   memory: async () => ({ active: false, about: "", notes: [] }),
   changeMemory: async () => ({ active: false, about: "", notes: [] }),

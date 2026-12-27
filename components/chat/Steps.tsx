@@ -7,6 +7,8 @@
 import { useEffect, useRef, useState } from "react"
 import { Check, ChevronRight, Loader2, X } from "lucide-react"
 import type { Ask, PlanPart, Step } from "@/lib/store"
+import { MARK, markPath } from "@/lib/mark"
+import { summary } from "@/lib/turns"
 
 export type LogTool = Step["tool"] | "think"
 export interface LogStep extends Omit<Step, "tool"> {
@@ -77,6 +79,18 @@ export function TerminalView({ steps }: { steps: LogStep[] }) {
   )
 }
 
+/** How a file changed. */
+function Lines({ added = 0, removed = 0 }: { added?: number; removed?: number }) {
+  if (!added && !removed) return null
+  return (
+    <span className="shrink-0 tabular-nums" aria-label={`${added} new lines, ${removed} removed`}>
+      {added > 0 && <span className="text-blue">+{added}</span>}
+      {added > 0 && removed > 0 && " "}
+      {removed > 0 && <span className="text-act">−{removed}</span>}
+    </span>
+  )
+}
+
 function Row({ s }: { s: LogStep }) {
   const [wants, setWants] = useState<boolean | null>(null)
   const inside = (
@@ -87,7 +101,8 @@ function Row({ s }: { s: LogStep }) {
       <span className="min-w-0 flex-1 truncate">
         {verb(s)} <span className="font-medium text-ink">{s.text}</span>
       </span>
-      {s.detail && <span className={`max-w-[45%] shrink-0 truncate ${s.state === "failed" ? "text-act" : "text-[var(--faint)]"}`}>{s.detail}</span>}
+      <Lines added={s.added} removed={s.removed} />
+      {s.detail && s.added === undefined && <span className={`max-w-[45%] shrink-0 truncate ${s.state === "failed" ? "text-act" : "text-[var(--faint)]"}`}>{s.detail}</span>}
     </>
   )
   const look = "flex w-full items-baseline gap-2 rounded-lg px-1.5 py-1 text-left text-[13.5px] text-[var(--muted)]"
@@ -119,15 +134,24 @@ function Row({ s }: { s: LogStep }) {
   return <div className={look}>{inside}</div>
 }
 
-/** Something is going on. */
-const Dots = () => (
-  <span aria-hidden className="dots">
-    <i />
-    <i />
-    <i />
-    <i />
-  </span>
-)
+const TURN_MS = 3600
+/** The Jabrod mark, turning like the block it is while the assistant works. */
+function Turning() {
+  const path = useRef<SVGPathElement>(null)
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    let frame = requestAnimationFrame(function draw(now) {
+      path.current?.setAttribute("d", markPath(((now % TURN_MS) / TURN_MS) * Math.PI * 2))
+      frame = requestAnimationFrame(draw)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return (
+    <svg aria-hidden data-turning viewBox={`0 0 ${MARK.width} ${MARK.height}`} className="h-5 w-auto shrink-0 text-act" fill="none" stroke="currentColor" strokeWidth={5.5} strokeLinejoin="round" strokeLinecap="round">
+      <path ref={path} d={markPath(0)} />
+    </svg>
+  )
+}
 
 export const lasted = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -149,21 +173,23 @@ export function Work({ steps, plan, live, since, writing, waiting }: { /** when 
   const [open, setOpen] = useState(false)
   const now = [...steps].reverse().find((s) => s.state === "run")
   const active = live && (Boolean(now) || !writing)
+  const lines = (k: "added" | "removed") => steps.reduce((sum, s) => sum + (s[k] ?? 0), 0)
   if (!steps.length && !plan?.length)
     return active ? (
       <p className="flex h-8 items-center gap-2.5 text-[14.5px] text-[var(--muted)]">
-        <Dots /> <span role="status">Thinking</span> <Clock since={since} />
+        <Turning /> <span role="status">Thinking</span> <Clock since={since} />
       </p>
     ) : null
   const failed = steps.filter((s) => s.state === "failed").length
   const part = plan?.findIndex((p) => p.status === "in_progress") ?? -1
-  const label = active ? (now ? `${verb(now)} ${now.text}` : "Thinking") : waiting ? "Waiting for your yes" : steps.length ? `${steps.length} ${steps.length === 1 ? "step" : "steps"}${failed ? `, ${failed} failed` : ""}` : "Plan"
+  const label = active ? (now ? `${verb(now)} ${now.text}` : "Thinking") : waiting ? "Waiting for your yes" : steps.length ? steps.length === 1 ? `${verb(steps[0])} ${steps[0].text}` : `${summary(steps)}${failed ? `, ${failed} failed` : ""}` : "Plan"
   return (
     <div className="mb-3">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="group/work -ml-1.5 flex h-8 max-w-full items-center gap-2 rounded-lg px-1.5 text-left text-[14.5px] text-[var(--muted)] transition-colors hover:bg-ink/[0.07] hover:text-ink">
-        {active ? <Dots /> : waiting ? <span className="mx-1 size-2 shrink-0 rounded-full bg-act" /> : <Check className={`size-4 shrink-0 ${failed ? "text-act" : "text-blue"}`} />}
+        {active ? <Turning /> : waiting ? <span className="mx-1 size-2 shrink-0 rounded-full bg-act" /> : failed && failed === steps.length ? <X className="size-4 shrink-0 text-act" aria-label="Failed" /> : <Check className={`size-4 shrink-0 ${failed ? "text-act" : "text-blue"}`} />}
         <span role="status" className="truncate">{label}</span>
-        {active && <Clock since={since} />}
+        {!active && !waiting && steps.length === 1 && failed > 0 && steps[0].detail && <span className="max-w-[45%] shrink-0 truncate text-act">{steps[0].detail}</span>}
+        {active ? <Clock since={since} /> : <Lines added={lines("added")} removed={lines("removed")} />}
         <ChevronRight className={`size-4 shrink-0 transition-transform duration-200 ${open ? "rotate-90" : ""}`} />
       </button>
       {active && plan && part >= 0 && !open && (
@@ -195,6 +221,13 @@ export function Work({ steps, plan, live, since, writing, waiting }: { /** when 
     </div>
   )
 }
+
+/** Shown under the words of a reply that goes on: the next step may take a while to write. */
+export const Going = ({ since }: { since: string }) => (
+  <p className="flex h-8 items-center gap-2.5 text-[14.5px] text-[var(--muted)]">
+    <Turning /> <span>Working</span> <Clock since={since} />
+  </p>
+)
 
 const label = (k: string) => {
   const s = k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase().trim()

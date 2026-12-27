@@ -7,7 +7,7 @@ import { upload as blobUpload } from "@vercel/blob/client"
 import type { AssetRef, BoardDoc } from "@/lib/board"
 import { parseBoardDoc } from "@/lib/board"
 import { splitEvents } from "@/lib/chat-events"
-import { ArtError, type Board, type BoardStore, type BoardSummary, type Chat, type ChatMessage, type AppOffer, type Ask, type ChatEvent, type ConnectedApp, type LibraryAsset, type MarketSkill, type Me, type Memory, type Models, type SaveResult } from "./types"
+import { ArtError, type Board, type BoardStore, type BoardSummary, type Chat, type ChatMessage, type AppOffer, type AppRun, type Ask, type ChatEvent, type ConnectedApp, type LibraryAsset, type MarketSkill, type Me, type Memory, type Models, type SaveResult } from "./types"
 
 const BASE = `${process.env.NEXT_PUBLIC_ART_API ?? ""}/api/art`
 
@@ -142,6 +142,7 @@ export const remoteStore: BoardStore = {
   answerAsk: async (chatId, askId, allow) => (await call<{ ask: Ask }>(`/chats/${chatId}/asks`, { method: "POST", json: { ask: askId, allow } })).ask,
   listApps: () => call<{ apps: ConnectedApp[]; offers: AppOffer[] }>("/apps"),
   connectApp: (app) => call<{ app?: ConnectedApp; signIn?: string }>("/apps", { method: "POST", json: app }),
+  startApp: async (chatId, app) => (await call<{ app: AppRun }>(`/chats/${chatId}/app`, { method: "POST", json: { app } })).app,
   disconnectApp: async (id) => {
     await call(`/apps/${id}`, { method: "DELETE" })
   },

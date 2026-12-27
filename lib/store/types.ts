@@ -129,6 +129,20 @@ export interface Step {
   /** what was typed in the terminal, or written to a file, and what came back */
   command?: string
   out?: string
+  /** lines of a file that are new, and that are gone */
+  added?: number
+  removed?: number
+  /** how much of the reply was written when it began */
+  at?: number
+}
+
+/** An app that runs on the assistant's computer. */
+export interface AppRun {
+  id: string
+  name: string
+  url: string
+  /** it stops then */
+  until: string
 }
 
 /** A finished file from the assistant's computer. */
@@ -168,7 +182,7 @@ export interface Ask {
 }
 
 /** What arrives between the words of a reply. */
-export type ChatEvent = { step: Step } | { ask: Ask } | { asset: LibraryAsset } | { made: MadeFile } | { plan: PlanPart[] } | { end: EndedBy }
+export type ChatEvent = { step: Step } | { ask: Ask } | { asset: LibraryAsset } | { made: MadeFile } | { app: AppRun } | { plan: PlanPart[] } | { end: EndedBy }
 
 export interface ConnectedApp {
   id: string
@@ -262,6 +276,7 @@ export interface ChatMessage {
   end?: EndedBy
   assets?: LibraryAsset[]
   made?: MadeFile[]
+  app?: AppRun
   /** the server's id, for a message sent while this chat was open */
   saved?: string
   model?: string | null
@@ -311,6 +326,8 @@ export interface BoardStore {
   sendMessage(chatId: string, content: string, model: string, onDelta: (text: string) => void, signal?: AbortSignal, options?: MessageExtras, on?: { saved?: (id: string) => void; event?: (e: ChatEvent) => void }): Promise<{ title: string; reply?: ChatMessage }>
   /** Answers what the assistant asked to do in an app. */
   answerAsk(chatId: string, askId: string, allow: boolean): Promise<Ask>
+  /** Starts an app of the assistant's again. */
+  startApp(chatId: string, app: string): Promise<AppRun>
   listApps(): Promise<{ apps: ConnectedApp[]; offers: AppOffer[] }>
   /** Connects an app, or gives the address where the person signs in to it. */
   connectApp(app: { name?: string; url: string; key?: string; back: string }): Promise<{ app?: ConnectedApp; signIn?: string }>
