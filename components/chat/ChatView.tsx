@@ -13,6 +13,7 @@ import { artifactsIn, gather, type Artifact } from "@/lib/artifacts"
 import { filesIn } from "@/lib/project"
 import type { AssetRef } from "@/lib/board"
 import { addressOf, pageOf, useBrowser } from "@/lib/browse"
+import { Opening } from "@/components/chat/Opening"
 import { firstAssets, assetsKey, keepChat, keptChat, loadChat, useKept } from "@/lib/kept"
 import { beginWriting, endWriting, followWriting, tellWriting, writingIn } from "@/lib/writing"
 import { KIND, type StudioKind } from "@/lib/kinds"
@@ -888,14 +889,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
                 </button>
               </div>
             )}
-            {loading && (
-              <div role="status" aria-label="Opening the chat">
-                <div className="skeleton ml-auto h-11 w-1/2 rounded-3xl" />
-                <div className="skeleton mt-8 h-4 w-11/12 rounded-full" />
-                <div className="skeleton mt-3 h-4 w-4/5 rounded-full" />
-                <div className="skeleton mt-3 h-4 w-3/5 rounded-full" />
-              </div>
-            )}
+            {loading && <Opening />}
             {turns.map(({ message: m, making }) =>
               making ? (
                 <MediaTurn key={making.id} fresh={making.createdAt > opened} making={making} onRetry={again} onReuse={reuse} onAdd={onAddAssets} />

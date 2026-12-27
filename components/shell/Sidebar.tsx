@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AudioLines, Clapperboard, Image as ImageIcon, Library, LayoutGrid, Plus, Scissors, PanelLeftClose, PanelLeftOpen, Pencil, Search, Trash2 } from "lucide-react"
+import { chatLink, goToChat } from "@/lib/go"
 import { useApp } from "@/lib/app-state"
 import { InstallButton } from "./InstallButton"
 import { UserMenu } from "./UserMenu"
@@ -69,7 +70,7 @@ export function Sidebar() {
           <button onClick={() => morph(() => setSidebar(true))} className="icon-btn" aria-label="Open sidebar" title="Open sidebar">
             <PanelLeftOpen className="size-4" />
           </button>
-          <Link href="/" onClick={newChat} className="grid size-9 place-items-center rounded-xl bg-ink text-on transition-transform active:scale-90" aria-label="New chat" title="New chat">
+          <Link href="/" onClick={(e) => { newChat(); chatLink("/")(e) }} className="grid size-9 place-items-center rounded-xl bg-ink text-on transition-transform active:scale-90" aria-label="New chat" title="New chat">
             <Plus className="size-5" />
           </Link>
           {NAV.map((n) => {
@@ -140,7 +141,7 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
     <aside className={`flex shrink-0 flex-col bg-paper-2 ${className}`}>
       {!drawer && <Resizer name="sidebar" label="Sidebar width" side="right" min={200} onShut={onClose} />}
       <div className="flex h-13 shrink-0 items-center justify-between px-4">
-        <Link href="/" aria-label="Jabrod Art Studio">
+        <Link href="/" onClick={chatLink("/")} aria-label="Jabrod Art Studio">
           <Logo />
         </Link>
         <div className="flex items-center">
@@ -170,7 +171,8 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
             onKeyDown={(e) => {
               // Enter opens the first chat found
               if (e.key === "Enter" && !e.nativeEvent.isComposing && words && groups[0]) {
-                router.push(`/c/${groups[0].items[0].id}`)
+                const to = `/c/${groups[0].items[0].id}`
+                if (!goToChat(to)) router.push(to)
                 setDrawer(false)
               }
               if (e.key !== "Escape") return
@@ -185,9 +187,10 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
       <div className="px-3 pb-3 pt-1">
         <Link
           href="/"
-          onClick={() => {
+          onClick={(e) => {
             newChat()
             setDrawer(false)
+            chatLink("/")(e)
           }}
           className="flex h-10 w-full items-center gap-3 rounded-xl bg-ink px-3 text-[14px] font-semibold text-on transition-[background-color,transform] hover:bg-white active:scale-[0.98]"
         >
@@ -279,7 +282,7 @@ function ChatRow({ chat: c, on, onGone }: { chat: Chat; on: boolean; onGone: (id
       localStorage.removeItem(`jabrod-art:edits:${c.id}`)
       if (on) {
         newChat()
-        router.push("/")
+        if (!goToChat("/")) router.push("/")
       }
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't delete the chat.", "error")
@@ -311,7 +314,7 @@ function ChatRow({ chat: c, on, onGone }: { chat: Chat; on: boolean; onGone: (id
   const button = "rounded-lg p-1.5 text-[var(--faint)] transition-colors hover:bg-ink/10 hover:text-ink"
   return (
     <div ref={row} className="group relative">
-      <Link href={`/c/${c.id}`} title={c.title} onPointerEnter={() => loadChat(c.id).catch(() => undefined)} className={`block truncate rounded-xl py-2 pl-3 pr-3 text-[13.5px] transition-colors group-focus-within:pr-[66px] group-hover:pr-[66px] pointer-coarse:pr-[66px] ${on ? "bg-paper-3 font-medium text-ink" : "text-ink/85 hover:bg-ink/[0.07] hover:text-ink"}`}>
+      <Link href={`/c/${c.id}`} onClick={chatLink(`/c/${c.id}`)} title={c.title} onPointerEnter={() => loadChat(c.id).catch(() => undefined)} className={`block truncate rounded-xl py-2 pl-3 pr-3 text-[13.5px] transition-colors group-focus-within:pr-[66px] group-hover:pr-[66px] pointer-coarse:pr-[66px] ${on ? "bg-paper-3 font-medium text-ink" : "text-ink/85 hover:bg-ink/[0.07] hover:text-ink"}`}>
         {c.title}
       </Link>
       <span className="absolute right-1.5 top-1/2 flex -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
