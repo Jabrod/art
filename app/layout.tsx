@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Art Studio", statusBarStyle: "black-translucent" },
 }
 
-export const viewport: Viewport = { themeColor: "#17110a", colorScheme: "dark" }
+export const viewport: Viewport = { themeColor: "#0a0a0a", colorScheme: "dark" }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

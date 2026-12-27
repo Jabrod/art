@@ -16,7 +16,11 @@ export interface Artifact {
   /** how it runs or shows; undefined = code only */
   view?: ArtifactView
   ext: string
+  /** a page's styles and scripts, when the reply wrote them as separate blocks */
+  parts?: Part[]
 }
+
+export type Part = Pick<Artifact, "lang" | "code">
 
 const LANGS: Record<string, { ext: string; name: string; view?: ArtifactView }> = {
   html: { ext: "html", name: "Page", view: "html" },
@@ -96,6 +100,7 @@ export function artifactOf(label: string, meta: string, code: string, complete =
 /** Every artifact in one reply, in order. */
 export function artifactsIn(messageId: string, text: string): Artifact[] {
   const out: Artifact[] = []
+  const parts: Part[] = []
   const lines = text.split("\n")
   for (let i = 0; i < lines.length; i++) {
     const open = /^ {0,3}(`{3,}|~{3,})\s*([\w+#.-]*)(.*)$/.exec(lines[i])
@@ -111,11 +116,22 @@ export function artifactsIn(messageId: string, text: string): Artifact[] {
       }
       body.push(lines[i])
     }
+    const lang = open[2].toLowerCase()
+    if (["css", "js", "javascript"].includes(lang)) parts.push({ lang, code: body.join("\n") })
     const a = artifactOf(open[2], open[3], body.join("\n"), closed)
     if (a) out.push({ ...a, id: `${messageId}:${out.length}`, messageId })
   }
+  // A page that asks for its own files gets them, and its script doesn't run without the page.
+  const linked = out.filter((a) => a.view === "html" && (a.code.match(LOCAL_LINK) || a.code.match(LOCAL_SCRIPT)))
+  if (linked.length) {
+    for (const a of linked) a.parts = parts
+    for (const a of out) if (a.view === "script") a.view = undefined
+  }
   return out
 }
+
+const LOCAL_LINK = /<link\b[^>]*href=["'](?!https?:|\/\/|data:)[^"']+\.css["'][^>]*>/gi
+const LOCAL_SCRIPT = /<script\b[^>]*src=["'](?!https?:|\/\/|data:)[^"']+\.js["'][^>]*>\s*<\/script>/gi
 
 export const fileName = (a: Artifact) => {
   if (new RegExp(`\\.${a.ext}$`, "i").test(a.title)) return a.title
@@ -132,11 +148,9 @@ const REPORT = `<script>(function(){var send=function(t){try{parent.postMessage(
 addEventListener("error",function(e){send(e.message||"A file this needs didn't load.")});addEventListener("unhandledrejection",function(e){send(e.reason&&e.reason.message||e.reason)});})();</script>`
 
 const safe = (js: string) => js.replace(/<\/(script)/gi, "<\\/$1")
-const LOCAL_LINK = /<link\b[^>]*href=["'](?!https?:|\/\/|data:)[^"']+\.css["'][^>]*>/gi
-const LOCAL_SCRIPT = /<script\b[^>]*src=["'](?!https?:|\/\/|data:)[^"']+\.js["'][^>]*>\s*<\/script>/gi
 
 /** A page. Styles and scripts the reply wrote as separate files go in where the page asks for them. */
-export function htmlPreview(code: string, siblings: Pick<Artifact, "lang" | "code">[] = []) {
+export function htmlPreview(code: string, siblings: Part[] = []) {
   const css = siblings.filter((s) => s.lang === "css").map((s) => s.code).join("\n")
   const js = siblings.filter((s) => s.lang === "js" || s.lang === "javascript").map((s) => s.code).join("\n")
   let page = code
@@ -208,7 +222,7 @@ export async function reactPreview(source: string) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${REPORT}${importMap(packages)}<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script><style>body{margin:0;background:#fff;color:#111;font-family:system-ui,sans-serif}</style></head><body><div id="root"></div><script type="module">${safe(main.code + mount)}</script></body></html>`
 }
 
-const TERMINAL = `<meta charset="utf-8"><style>body{margin:0;padding:16px;background:#17110a;color:#f6efe0;font:13px/1.6 ui-monospace,monospace}#out{white-space:pre-wrap;word-break:break-word}.err{color:#ff8a70}</style>${REPORT}`
+const TERMINAL = `<meta charset="utf-8"><style>body{margin:0;padding:16px;background:#0a0a0a;color:#f7f7f7;font:13px/1.6 ui-monospace,monospace}#out{white-space:pre-wrap;word-break:break-word}.err{color:#ff9a55}</style>${REPORT}`
 const PRINT = `const out=document.getElementById("out");const print=(t,err)=>{const d=document.createElement("div");d.textContent=t;if(err)d.className="err";out.append(d)};`
 
 export async function scriptPreview(source: string) {
@@ -229,7 +243,7 @@ const src=${safe(JSON.stringify(source))};await py.loadPackagesFromImports(src,{
 catch(e){wait.remove();const t=String(e.message||e);print(t,true);parent.postMessage({jabrodArtifact:"error",text:t.trim().split("\\n").pop()},"*")}})();</script>`
 
 /** The page that shows an artifact, or an Error whose message can be shown. */
-export async function previewOf(a: Pick<Artifact, "view" | "code">, siblings: Pick<Artifact, "lang" | "code">[] = []): Promise<string> {
+export async function previewOf(a: Pick<Artifact, "view" | "code">, siblings: Part[] = []): Promise<string> {
   switch (a.view) {
     case "html": return htmlPreview(a.code, siblings)
     case "svg": return svgPreview(a.code)

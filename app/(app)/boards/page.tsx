@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Loader2, Plus, Trash2 } from "lucide-react"
 import { useApp } from "@/lib/app-state"
+import { useKept } from "@/lib/kept"
 import { store, type BoardSummary } from "@/lib/store"
 import { Empty, KindArt } from "@/components/ui/KindArt"
 
@@ -19,15 +20,11 @@ const ago = (iso: string) => {
 export default function BoardsPage() {
   const router = useRouter()
   const toast = useApp((s) => s.toast)
-  const [boards, setBoards] = useState<BoardSummary[] | null>(null)
+  const [boards, setBoards] = useKept<BoardSummary[]>("boards", () => store.listBoards(), (e) => {
+    setBoards((cur) => cur ?? [])
+    toast(e instanceof Error ? e.message : "Couldn't load your boards.", "error")
+  })
   const [creating, setCreating] = useState(false)
-
-  useEffect(() => {
-    store.listBoards().then(setBoards).catch((e) => {
-      setBoards([])
-      toast(e instanceof Error ? e.message : "Couldn't load your boards.", "error")
-    })
-  }, [toast])
 
   async function create() {
     setCreating(true)
@@ -54,7 +51,7 @@ export default function BoardsPage() {
     <div className="h-full overflow-y-auto scroll-thin">
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <h1 className="font-display text-5xl text-(--kind) sm:text-6xl">Boards</h1>
+          <h1 className="font-display text-5xl sm:text-6xl">Boards</h1>
           <button className="btn-primary" onClick={create} disabled={creating}>
             {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} New board
           </button>
@@ -62,7 +59,7 @@ export default function BoardsPage() {
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {boards === null &&
-            [0, 1].map((i) => <div key={i} className="aspect-[16/10] animate-pulse rounded-3xl bg-paper-3 motion-reduce:animate-none" />)}
+            [0, 1].map((i) => <div key={i} className="skeleton aspect-[16/10] rounded-3xl" />)}
           {boards?.map((b) => (
             <div key={b.id} className="group relative">
               <Link href={`/b/${b.id}`} className="block overflow-hidden rounded-3xl bg-paper-2 transition-colors hover:bg-paper-3">
@@ -71,7 +68,7 @@ export default function BoardsPage() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={b.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
                   ) : (
-                    <KindArt kind="board" className="h-full w-full" />
+                    <KindArt kind="board" still className="h-full w-full" />
                   )}
                 </div>
                 <div className="flex items-center justify-between px-4 py-3">

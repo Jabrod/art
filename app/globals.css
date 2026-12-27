@@ -1,94 +1,62 @@
 @import "tailwindcss";
 
 /*
- * Jabrod Art Studio: a dark room whose light changes with the work. Each kind of work has one flat
- * pigment (chat marigold, image tomato, video leaf, voice pink, editor lime, boards sand). An element
- * with data-kind="…" sets --kind to that pigment and turns the surfaces under it to the same hue, so
- * components say bg-(--kind) and never name a colour. Text on a pigment is always --color-on.
- * No blue, no purple. Pairings are checked for WCAG AA in tests/colour.test.ts.
+ * Jabrod Art Studio: black surfaces, white type, and two accents. Orange is the action (one main
+ * button on a screen); blue is state (selected, focused, linked, playing). The colour on screen is
+ * the person's own images and videos.
+ * Kinds of work are told apart by their icons and, on boards, by --kind: an element with
+ * data-kind="…" sets it. Text on orange or blue is --color-on.
+ * Pairings are checked for WCAG AA in tests/colour.test.ts.
  */
 @theme {
-  --color-paper: #17110a; /* the room: every screen */
-  --color-paper-2: #221a10; /* raised: cards, panels, the sidebar */
-  --color-paper-3: #2d2316; /* wells and pressed states */
-  --color-ink: #f6efe0; /* ivory: headings, type */
-  --color-on: #1c1208; /* type on a pigment */
+  --color-paper: #0a0a0a; /* the page */
+  --color-paper-2: #141414; /* raised: cards, panels, the sidebar */
+  --color-paper-3: #1f1f1f; /* wells, selected rows, the person's own messages */
+  --color-ink: #f7f7f7; /* type */
+  --color-on: #0a0a0a; /* type on an accent */
 
-  --color-chat: #ffb627;
-  --color-image: #ff6f52;
-  --color-video: #63cf6e;
-  --color-audio: #ff8fb4;
-  --color-edit: #cfe04a;
-  --color-board: #ead3a4;
+  --color-act: #ff7a1f;
+  --color-act-hi: #ff9145; /* under the pointer */
+  --color-blue: #5aa9ff;
+  --color-sky: #b5d5ff;
 
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --default-transition-duration: 180ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 
 :root {
   color-scheme: dark;
-  --kind: var(--color-chat);
-  --line: rgb(255 240 215 / 0.12);
-  --line-strong: rgb(255 240 215 / 0.22);
-  --muted: rgb(255 246 230 / 0.78);
-  --faint: rgb(255 246 230 / 0.64);
-  --lift: 0 12px 30px -12px rgb(0 0 0 / 0.6);
-  --lift-high: 0 24px 60px -20px rgb(0 0 0 / 0.75);
+  --kind: var(--color-ink);
+  --line: rgb(255 255 255 / 0.1);
+  --line-strong: rgb(255 255 255 / 0.18);
+  --muted: rgb(255 255 255 / 0.74);
+  --faint: rgb(255 255 255 / 0.58);
+  --lift: 0 12px 30px -12px rgb(0 0 0 / 0.7);
+  --lift-high: 0 24px 60px -20px rgb(0 0 0 / 0.9);
 }
 
-[data-kind="chat"],
-[data-kind="prompt"] {
-  --kind: var(--color-chat);
+[data-kind] {
+  --kind: var(--color-ink);
 }
 [data-kind="image"] {
-  --kind: var(--color-image);
+  --kind: var(--color-act);
 }
 [data-kind="video"] {
-  --kind: var(--color-video);
+  --kind: var(--color-blue);
 }
 [data-kind="audio"] {
-  --kind: var(--color-audio);
-}
-[data-kind="edit"],
-[data-kind="export"] {
-  --kind: var(--color-edit);
-}
-[data-kind="board"],
-[data-kind="library"],
-[data-kind="note"] {
-  --kind: var(--color-board);
-}
-
-/* The room's light: set once, on the studio frame. */
-[data-room="image"] {
-  --color-paper: #1d0f0a;
-  --color-paper-2: #2a1711;
-  --color-paper-3: #381f17;
-}
-[data-room="video"] {
-  --color-paper: #0c170d;
-  --color-paper-2: #142315;
-  --color-paper-3: #1c301e;
-}
-[data-room="audio"] {
-  --color-paper: #1e0d14;
-  --color-paper-2: #2b151e;
-  --color-paper-3: #3a1d29;
-}
-[data-room="edit"] {
-  --color-paper: #14160a;
-  --color-paper-2: #1f2211;
-  --color-paper-3: #2a2e18;
-}
-.room {
-  transition: background-color 500ms ease;
+  --kind: var(--color-sky);
 }
 
 html,
 body {
   height: 100%;
-  background-color: #17110a;
-  color: #f6efe0;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
 }
 
 body {
@@ -98,7 +66,7 @@ body {
 }
 
 ::selection {
-  background: var(--color-chat);
+  background: var(--color-blue);
   color: var(--color-on);
 }
 
@@ -121,7 +89,11 @@ body {
 
 .scroll-thin {
   scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.14) transparent;
+  scrollbar-color: transparent transparent;
+}
+.scroll-thin:hover,
+.scroll-thin:focus-within {
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
 }
 
 /* ── React Flow in the Jabrod scheme ─────────────────────────────────────── */
@@ -136,7 +108,7 @@ body {
   --xy-selection-background-color: rgb(255 255 255 / 0.04);
   --xy-selection-border: 1px dashed rgb(255 255 255 / 0.4);
   --xy-minimap-background-color: var(--color-paper-2);
-  --xy-minimap-mask-background-color: rgb(20 14 8 / 0.72);
+  --xy-minimap-mask-background-color: rgb(0 0 0 / 0.7);
   --xy-minimap-node-background-color: rgb(255 255 255 / 0.2);
   --xy-controls-button-background-color: var(--color-paper-2);
   --xy-controls-button-background-color-hover: var(--color-paper-3);
@@ -186,99 +158,198 @@ body {
   border: none;
 }
 
-/* Generating: a quiet pulse on the frame (no colour gradient). */
-/* Generating: the pigment breathes, and a brighter band of it wipes across. */
-@keyframes working {
-  50% {
-    background-color: color-mix(in srgb, var(--kind) 38%, var(--color-paper));
+/*
+ * ── Motion ──────────────────────────────────────────────────────────────────
+ * One easing, three lengths. Only opacity and transform move, so the browser can animate without
+ * laying the page out again. Things that close carry data-leaving (lib/motion.ts) and play the way
+ * out. Bigger changes of layout go through morph() and the view transitions below.
+ */
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: var(--from, translateY(8px));
   }
 }
-@keyframes wipe {
+@keyframes leave {
+  to {
+    opacity: 0;
+    transform: var(--from, translateY(8px));
+  }
+}
+.rise,
+.page-in,
+.pop,
+.sheet,
+.fade,
+.drawer,
+.toast {
+  animation: enter 300ms var(--ease-out) backwards;
+}
+.page-in {
+  --from: translateY(10px);
+  animation-duration: 360ms;
+}
+.pop {
+  --from: translateY(6px) scale(0.98);
+  animation-duration: 180ms;
+}
+.sheet {
+  --from: translateY(18px) scale(0.985);
+}
+.fade {
+  --from: none;
+  animation-duration: 220ms;
+}
+.drawer {
+  --from: translateX(-100%);
+}
+.toast {
+  --from: translateX(28px);
+}
+[data-leaving],
+[data-leaving] .sheet,
+[data-leaving] .drawer {
+  animation: leave 180ms var(--ease-out) forwards;
+  pointer-events: none;
+}
+
+@media (width < 64rem) {
+  .vt-panel {
+    animation: enter 300ms var(--ease-out) backwards;
+  }
+}
+
+/* A finished picture comes up out of its frame. */
+.develop {
+  --from: scale(1.03);
+  animation: enter 700ms var(--ease-out) backwards;
+}
+/* Library pictures fade in once they have loaded. */
+.arrive {
+  opacity: 0;
+  transition: opacity 360ms var(--ease-out);
+}
+.arrive[data-loaded] {
+  opacity: 1;
+}
+
+/* Being made: a light passes over the frame. */
+@keyframes sweep {
   from {
-    transform: translateX(-110%) skewX(-12deg);
+    transform: translateX(-100%);
   }
   to {
-    transform: translateX(320%) skewX(-12deg);
+    transform: translateX(100%);
   }
 }
-.generating {
+.generating,
+.skeleton {
   position: relative;
   overflow: hidden;
-  background-color: color-mix(in srgb, var(--kind) 18%, var(--color-paper));
-  animation: working 2.4s ease-in-out infinite;
+  background-color: var(--color-paper-3);
 }
-.generating::before {
+.generating::before,
+.skeleton::before {
   content: "";
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 34%;
-  background: color-mix(in srgb, var(--kind) 34%, transparent);
-  animation: wipe 2.4s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.09) 50%, transparent 80%);
+  animation: sweep 1.8s ease-in-out infinite;
+}
+.generating::before {
+  background: linear-gradient(100deg, transparent 15%, color-mix(in srgb, var(--color-act) 34%, transparent) 50%, transparent 85%);
 }
 .generating > * {
   position: relative;
 }
-
-/* A finished picture develops: from a soft, washed-out print to the image. */
-@keyframes develop {
-  from {
-    filter: blur(22px) saturate(0.3) brightness(1.5);
-    opacity: 0.2;
-  }
-  to {
-    filter: none;
-    opacity: 1;
-  }
-}
-.develop {
-  animation: develop 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+/* only shows when loading is slow enough to notice */
+.skeleton {
+  animation: enter 300ms 160ms var(--ease-out) backwards;
+  --from: none;
 }
 
-/* Stage artwork (components/studio/Stage.tsx): drifts slowly while it is up. */
+/* Stage artwork (components/studio/Stage.tsx). */
 @keyframes drift {
   from {
-    transform: scale(1.04);
+    transform: scale(1.02);
   }
   to {
-    transform: scale(1.16) translate3d(-1.5%, -1.5%, 0);
+    transform: scale(1.12) translate3d(-1.5%, -1.5%, 0);
   }
 }
-.drift {
-  animation: drift 14s linear both;
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.stage-image {
+  animation:
+    appear 1600ms ease-in-out backwards,
+    drift 22s linear both;
+  will-change: transform, opacity;
 }
 
-/* Shapes in empty screens (components/ui/KindArt.tsx). */
 @keyframes bob {
   50% {
     transform: translateY(var(--bob, -8px));
   }
 }
-@keyframes level {
-  50% {
-    transform: scaleY(var(--to, 0.4));
-  }
-}
 .bob {
   animation: bob 5s ease-in-out infinite;
 }
-.level {
-  transform-origin: 50% 50%;
-  transform-box: fill-box;
-  animation: level 1.6s ease-in-out infinite;
-}
 
-@keyframes rise {
+/*
+ * morph() (lib/motion.ts): the browser takes a picture before and after a change of layout and
+ * moves one into the other: the composer from the home screen to the foot of the chat, the panel
+ * in from the side, the sidebar in and out. Names are only on while one is running.
+ */
+[data-morph] .vt-composer {
+  view-transition-name: composer;
+}
+[data-morph] .vt-panel {
+  view-transition-name: panel;
+}
+[data-morph] .vt-sidebar {
+  view-transition-name: sidebar;
+}
+[data-morph] .vt-page {
+  view-transition-name: page;
+}
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+::view-transition-group(page),
+::view-transition-group(sidebar),
+::view-transition-group(panel) {
+  overflow: clip;
+}
+::view-transition-old(page),
+::view-transition-new(page),
+::view-transition-old(sidebar),
+::view-transition-new(sidebar) {
+  width: auto;
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+@keyframes panel-in {
   from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: translateX(100%);
   }
 }
-.rise {
-  animation: rise 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+@keyframes panel-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+::view-transition-new(panel):only-child {
+  animation-name: panel-in;
+}
+::view-transition-old(panel):only-child {
+  animation-name: panel-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -286,6 +357,7 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
@@ -300,7 +372,7 @@ body {
 .prose-art {
   font-size: 15.5px;
   line-height: 1.68;
-  color: rgb(246 239 224 / 0.92);
+  color: rgb(255 255 255 / 0.9);
 }
 .prose-art > * + * {
   margin-top: 0.85em;
@@ -339,7 +411,7 @@ body {
 .prose-art a {
   color: var(--color-ink);
   text-decoration: underline;
-  text-decoration-color: var(--color-chat);
+  text-decoration-color: var(--color-blue);
   text-underline-offset: 3px;
 }
 .prose-art strong {
@@ -385,39 +457,35 @@ body {
 /* ── Shared controls ───────────────────────────────────────────────────────── */
 @layer components {
   .btn-primary {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-full bg-(--kind) px-5 text-sm font-semibold text-on transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-full bg-act px-5 text-sm font-semibold text-on transition-[background-color,transform,opacity] hover:bg-act-hi active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-ghost {
-    @apply inline-flex h-9 items-center justify-center gap-2 rounded-full border border-[var(--line-strong)] bg-paper-2 px-4 text-[13px] text-ink/85 transition-colors hover:border-ink/30 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40;
+    @apply inline-flex h-9 items-center justify-center gap-2 rounded-full border border-[var(--line-strong)] bg-paper-2 px-4 text-[13px] text-ink/90 transition-[background-color,border-color,color,transform] hover:border-ink/35 hover:bg-paper-3 hover:text-ink active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40;
   }
   .icon-btn {
-    @apply inline-grid size-8 place-items-center rounded-lg text-ink/70 transition-colors hover:bg-ink/10 hover:text-ink disabled:opacity-40;
+    @apply inline-grid size-8 place-items-center rounded-lg text-ink/75 transition-[background-color,color,transform] hover:bg-ink/10 hover:text-ink active:scale-90 disabled:opacity-40;
   }
   .nav-item {
-    @apply relative flex h-10 items-center gap-3 rounded-xl px-3 text-[14px] text-ink/85 transition-colors hover:bg-ink/[0.07] hover:text-ink;
-  }
-  .nav-active {
-    @apply bg-(--kind) font-medium text-on hover:bg-(--kind) hover:text-on;
+    @apply relative flex h-10 items-center gap-3 rounded-xl px-3 text-[14px] text-ink/80 transition-colors hover:text-ink;
   }
   .field {
-    @apply rounded-xl border border-[var(--line)] bg-paper-2 px-3 text-ink placeholder:text-[var(--faint)] outline-none transition-colors focus:border-(--kind);
+    @apply rounded-xl border border-[var(--line)] bg-paper-2 px-3 text-ink placeholder:text-[var(--faint)] outline-none transition-colors focus:border-blue;
   }
   .chip {
-    @apply inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--line)] bg-paper-2 px-3 text-[13px] text-ink/80 transition-colors hover:border-ink/30 hover:text-ink;
+    @apply relative inline-flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.07] px-3 text-[13px] font-medium text-ink/90 transition-[background-color,color,transform] hover:bg-ink/[0.13] hover:text-ink active:scale-[0.97];
   }
-  /* a control sitting on a pigment block */
-  .chip-on {
-    @apply relative inline-flex h-9 items-center gap-1.5 rounded-full bg-on/10 px-3 text-[13px] font-medium text-on transition-colors hover:bg-on/20;
+  .chip-active {
+    @apply bg-blue/15 text-blue hover:bg-blue/20 hover:text-blue;
   }
-  .panel {
-    @apply rounded-2xl border border-[var(--line)] bg-paper-2;
+  .menu {
+    @apply rounded-2xl border border-[var(--line-strong)] bg-paper-2 p-1.5 shadow-[var(--lift-high)];
+  }
+  .menu-item {
+    @apply flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13.5px] text-ink/90 transition-colors duration-100 hover:bg-ink/[0.08] hover:text-ink;
   }
 }
 
-/*
- * Focus: a ring in the kind's pigment on dark, and in dark ink on a pigment (.on-kind). Text fields
- * show focus on their border or on the block around them.
- */
+/* Focus is blue everywhere. Text fields show it on their border, or on the block around them. */
 input,
 textarea,
 select,
@@ -425,17 +493,13 @@ select,
   outline: none;
 }
 :focus-visible {
-  outline: 2px solid var(--kind);
+  outline: 2px solid var(--color-blue);
   outline-offset: 2px;
 }
-.on-kind :focus-visible,
-.on-kind:focus-visible {
-  outline-color: var(--color-on);
-}
-.on-kind textarea:focus-visible {
+textarea:focus-visible,
+input:not([type="range"], [type="checkbox"]):focus-visible {
   outline: none;
 }
-.on-kind:focus-visible,
-.nav-active:focus-visible {
-  outline-color: var(--color-ink);
+input[type="range"] {
+  accent-color: var(--color-blue);
 }

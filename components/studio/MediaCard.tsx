@@ -1,9 +1,10 @@
 "use client"
 
-import { memo, useEffect } from "react"
+import { memo, useEffect, useState } from "react"
 import { Download, RotateCcw, Scissors, X } from "lucide-react"
 import { editorHref } from "@/lib/editor"
 import type { AssetRef } from "@/lib/board"
+import { usePresence } from "@/lib/motion"
 import { downloadAsset, useAssetUrl } from "@/lib/media"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
 import { BoardPicker } from "@/components/ui/BoardPicker"
@@ -17,6 +18,7 @@ const ACTION = "icon-btn !bg-black/65 !text-white hover:!bg-black/85"
 /** One result in a studio, a chat or the Library: the media, and its actions (on hover or focus; always on touch screens). */
 export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, bare, develop, fill }: { asset: CardAsset; onOpen?: () => void; onReuse?: (prompt: string) => void; /** the media alone; its actions are elsewhere */ bare?: boolean; /** arrives like a print developing */ develop?: boolean; /** takes its parent's size */ fill?: boolean }) {
   const url = useAssetUrl(asset)
+  const [loaded, setLoaded] = useState(false)
   const ratio = asset.width && asset.height ? `${asset.width} / ${asset.height}` : asset.kind === "video" ? "16 / 9" : "1 / 1"
   const actions = (
     <>
@@ -52,7 +54,9 @@ export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, bare,
         (asset.kind === "image" ? (
           <button type="button" onClick={onOpen} disabled={!onOpen} className="absolute inset-0 focus-visible:-outline-offset-4" aria-label={`View ${asset.prompt ?? asset.name ?? "image"}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url} alt="" loading="lazy" decoding="async" className={`h-full w-full object-cover ${develop ? "develop" : ""}`} />
+            <img src={url} alt="" loading="lazy" decoding="async" ref={(el) => {
+              if (el?.complete) setLoaded(true)
+            }} onLoad={() => setLoaded(true)} data-loaded={loaded || undefined} className={`h-full w-full object-cover ${develop ? "develop" : "arrive"}`} />
           </button>
         ) : (
           <video src={url} controls preload="metadata" playsInline aria-label={asset.prompt ?? asset.name} className={`absolute inset-0 h-full w-full bg-black object-contain ${develop ? "develop" : ""}`} />
@@ -63,7 +67,8 @@ export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, bare,
 })
 
 export function Lightbox({ asset, onClose }: { asset: CardAsset | null; onClose: () => void }) {
-  const url = useAssetUrl(asset ?? undefined)
+  const { shown, leaving } = usePresence(asset)
+  const url = useAssetUrl(shown ?? undefined)
   useEffect(() => {
     if (!asset) return
     const back = document.activeElement as HTMLElement | null
@@ -74,17 +79,17 @@ export function Lightbox({ asset, onClose }: { asset: CardAsset | null; onClose:
       back?.focus()
     }
   }, [asset, onClose])
-  if (!asset) return null
+  if (!shown) return null
   return (
-    <div className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 bg-black/90 p-4 sm:p-8" onClick={onClose} role="dialog" aria-modal="true" aria-label="Image">
+    <div data-leaving={leaving} className="fade fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 bg-black/90 p-4 sm:p-8" onClick={onClose} role="dialog" aria-modal="true" aria-label="Image">
       <button autoFocus className={`${ACTION} !fixed right-4 top-4 !size-10`} aria-label="Close" onClick={onClose}>
         <X className="size-5" />
       </button>
       {url && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt={asset.prompt ?? ""} className="develop min-h-0 max-w-full rounded-2xl object-contain" />
+        <img src={url} alt={shown.prompt ?? ""} className="sheet min-h-0 max-w-full rounded-2xl object-contain" />
       )}
-      {asset.prompt && <p className="max-w-2xl shrink-0 text-center text-[14px] leading-6 text-white/90">{asset.prompt}</p>}
+      {shown.prompt && <p className="max-w-2xl shrink-0 text-center text-[14px] leading-6 text-white/90">{shown.prompt}</p>}
     </div>
   )
 }

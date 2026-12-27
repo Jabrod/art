@@ -34,12 +34,12 @@ function Frame({ id, kind, selected, children, right, inputs = true, outputs = t
     <div
       data-kind={kind}
       className={`relative flex h-full w-full flex-col overflow-hidden rounded-2xl bg-paper-2 transition-shadow duration-150 ${
-        selected ? "shadow-[0_0_0_3px_var(--color-ink),var(--lift-high)]" : "shadow-[0_0_0_1.5px_var(--kind),var(--lift)]"
+        selected ? "shadow-[0_0_0_2px_var(--color-blue),var(--lift-high)]" : "shadow-[0_0_0_1px_var(--line-strong),var(--lift)]"
       }`}
     >
       <NodeResizer isVisible={selected} minWidth={200} minHeight={minH} keepAspectRatio={kind === "image" || kind === "video"} lineClassName="!border-transparent" />
-      <div className="on-kind flex shrink-0 items-center gap-2 bg-(--kind) px-3 text-on" style={{ height: HEADER }}>
-        <Icon className="size-4" aria-hidden />
+      <div className="flex shrink-0 items-center gap-2 border-b border-[var(--line)] px-3 text-ink" style={{ height: HEADER }}>
+        <Icon className="size-4 text-(--kind)" aria-hidden />
         <span className="text-[13px] font-semibold">{KIND_LABEL[kind]}</span>
         {status === "working" && <Loader2 className="size-3.5 animate-spin" />}
         {status === "error" && <AlertTriangle className="size-3.5" />}
@@ -94,7 +94,7 @@ function GenFooter({ id, kind }: { id: string; kind: "image" | "video" | "audio"
       <button
         onClick={() => runNode(id)}
         disabled={working}
-        className="nodrag inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-(--kind) pl-3 pr-2.5 text-[12px] font-semibold text-on transition-[filter] hover:brightness-110 disabled:opacity-40"
+        className="nodrag inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-act pl-3 pr-2.5 text-[12px] font-semibold text-on transition-[background-color,transform] hover:bg-act-hi active:scale-95 disabled:opacity-40"
         title="Generate (uses the prompts wired into this node, then its own)"
       >
         {working ? <Loader2 className="size-3.5 animate-spin" /> : kind === "audio" ? "Speak" : "Generate"}
@@ -138,7 +138,7 @@ function MediaState({ id, kind }: { id: string; kind: "image" | "video" | "audio
       {data?.status === "error" ? (
         <p className="line-clamp-4 text-[12.5px] leading-5 text-ink">{data.error}</p>
       ) : kind === "audio" ? null : (
-        <KindArt kind={kind} className="absolute inset-0 h-full w-full opacity-30" />
+        <KindArt kind={kind} still className="absolute inset-0 h-full w-full opacity-35" />
       )}
       <div className="relative flex gap-2">
         <button onClick={() => runNode(id)} className="nodrag btn-ghost !h-8 !px-3 !text-[12px]">
@@ -170,7 +170,7 @@ export const ImageNode = memo(function ImageNode({ id, data, selected }: NodePro
       <div className="relative min-h-0 flex-1 bg-black/30">
         {data.asset && url && data.status !== "working" ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt={data.prompt || data.label || "Image"} draggable={false} decoding="async" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+          <img src={url} alt={data.prompt || data.label || "Image"} draggable={false} decoding="async" loading="lazy" className="develop absolute inset-0 h-full w-full object-cover" />
         ) : (
           <MediaState id={id} kind="image" />
         )}
@@ -255,7 +255,7 @@ export const ExportNode = memo(function ExportNode({ id, selected }: NodeProps<F
         <button disabled={media.length === 0} onClick={() => media.forEach((m, i) => setTimeout(() => downloadAsset(m), i * 400))} className="nodrag btn-ghost !h-8 w-full !text-[12px]">
           <Download className="size-3.5" /> Download all ({media.length})
         </button>
-        <a href="/studio/editor" className="nodrag inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-(--kind) text-[12px] font-semibold text-on hover:brightness-110" title="Open the Editor, then Open from Library to bring these files in">
+        <a href="/studio/editor" className="nodrag inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-act text-[12px] font-semibold text-on transition-colors hover:bg-act-hi" title="Open the Editor, then Open from Library to bring these files in">
           <Play className="size-3.5" /> Edit in the Editor
         </a>
       </div>
@@ -265,7 +265,7 @@ export const ExportNode = memo(function ExportNode({ id, selected }: NodeProps<F
 
 function IconAction({ label, onClick, icon: Icon }: { label: string; onClick: () => void; icon: typeof Download }) {
   return (
-    <button onClick={onClick} className="nodrag inline-grid size-6 place-items-center rounded-md text-on hover:bg-on/15" aria-label={label} title={label}>
+    <button onClick={onClick} className="nodrag inline-grid size-6 place-items-center rounded-md text-ink/80 transition-colors hover:bg-ink/10 hover:text-ink" aria-label={label} title={label}>
       <Icon className="size-3.5" />
     </button>
   )

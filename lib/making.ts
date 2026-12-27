@@ -89,6 +89,15 @@ export const useMaking = create<MakingState>((set, get) => ({
   },
 }))
 
+// The studio open in another tab may be the one that saw a clip finish.
+if (typeof window !== "undefined")
+  window.addEventListener("storage", (e) => {
+    const chatId = e.key?.startsWith(key("")) ? e.key.slice(key("").length) : ""
+    const { chats } = useMaking.getState()
+    if (!chatId || !chats[chatId] || !e.newValue) return
+    useMaking.setState({ chats: { ...chats, [chatId]: read<Making[]>(key(chatId), chats[chatId]) } })
+  })
+
 function fail(chatId: string, id: string, e: unknown) {
   const message = e instanceof Error ? e.message : "That didn't work. Try again."
   useMaking.getState().patch(chatId, id, { status: "error", error: message, job: undefined })

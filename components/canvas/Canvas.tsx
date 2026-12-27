@@ -11,6 +11,7 @@ import { KIND_COLOR, makeNode, nodeForAsset } from "@/lib/nodes"
 import { useBoard } from "@/lib/useBoard"
 import { store } from "@/lib/store"
 import { ChatView } from "@/components/chat/ChatView"
+import { morph } from "@/lib/motion"
 import { KindArt } from "@/components/ui/KindArt"
 import { Inspector } from "./Inspector"
 import { nodeTypes } from "./nodes"
@@ -168,7 +169,7 @@ function Board({ boardId }: { boardId: string }) {
   const working = new Set(s.nodes.filter((n) => n.data.status === "working").map((n) => n.id))
   // each wire carries its source's colour
   const colorOf = new Map(s.nodes.map((n) => [n.id, KIND_COLOR[n.type as NodeKind]]))
-  const edges = s.edges.map((e) => ({ ...e, animated: working.has(e.target) && !reduceMotion, style: { stroke: e.selected ? "#f6efe0" : colorOf.get(e.source), strokeWidth: working.has(e.target) ? 3 : 2 } }))
+  const edges = s.edges.map((e) => ({ ...e, animated: working.has(e.target) && !reduceMotion, style: { stroke: e.selected ? "#5aa9ff" : colorOf.get(e.source), strokeWidth: working.has(e.target) ? 3 : 2 } }))
 
   if (!s.loaded) {
     return (
@@ -235,19 +236,19 @@ function Board({ boardId }: { boardId: string }) {
           proOptions={{ hideAttribution: true }}
           fitView={s.nodes.length > 0 && s.viewport.x === 0 && s.viewport.y === 0 && s.viewport.zoom === 1}
           fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
-          className={dragOver ? "outline outline-2 -outline-offset-8 outline-(--kind)" : ""}
+          className={dragOver ? "outline outline-2 -outline-offset-8 outline-blue" : ""}
         >
-          <Background variant={BackgroundVariant.Dots} gap={28} size={2} color="rgba(255,240,215,0.14)" />
-          <MiniMap pannable zoomable nodeStrokeWidth={0} nodeBorderRadius={6} nodeColor={(n) => KIND_COLOR[n.type as NodeKind] ?? "#f3eee2"} position="bottom-right" style={{ width: 168, height: 112 }} className="max-md:hidden" />
+          <Background variant={BackgroundVariant.Dots} gap={28} size={2} color="rgba(255,255,255,0.13)" />
+          <MiniMap pannable zoomable nodeStrokeWidth={0} nodeBorderRadius={6} nodeColor={(n) => KIND_COLOR[n.type as NodeKind] ?? "#f7f7f7"} position="bottom-right" style={{ width: 168, height: 112 }} className="max-md:hidden" />
           <Controls position="bottom-left" showInteractive={false} fitViewOptions={{ padding: 0.25, duration: reduceMotion ? 0 : 300 }} style={{ marginLeft: 72 }} />
         </ReactFlow>
 
-        <TopBar onToggleChat={() => setChatOpen((o) => !o)} chatOpen={chatOpen} onUpload={() => fileRef.current?.click()} />
+        <TopBar onToggleChat={() => morph(() => setChatOpen((o) => !o))} chatOpen={chatOpen} onUpload={() => fileRef.current?.click()} />
 
         {/* Palette */}
         <div className="absolute left-3 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-1.5 rounded-2xl bg-paper-2 p-1.5 shadow-[var(--lift-high)]" role="toolbar" aria-label="Add to board">
           {PALETTE.map((p) => (
-            <button key={p.kind} onClick={() => add(p.kind)} data-kind={p.kind} className="on-kind group relative grid size-10 place-items-center rounded-xl bg-(--kind) text-on hover:brightness-110 focus-visible:!outline-ink" aria-label={`Add ${p.label} (${p.key})`}>
+            <button key={p.kind} onClick={() => add(p.kind)} data-kind={p.kind} className="group relative grid size-10 place-items-center rounded-xl text-(--kind) transition-[background-color,transform] hover:bg-ink/10 active:scale-90" aria-label={`Add ${p.label} (${p.key})`}>
               <p.icon className="size-[19px]" />
               <span className="pointer-events-none absolute left-full ml-2 whitespace-nowrap rounded-lg bg-paper-2 px-2 py-1 text-[11.5px] text-ink opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                 {p.label} <span className="font-mono text-[var(--faint)]">{p.key}</span>
@@ -255,7 +256,7 @@ function Board({ boardId }: { boardId: string }) {
             </button>
           ))}
           <div className="mx-2 my-1 h-px bg-[var(--line)]" />
-          <button onClick={() => fileRef.current?.click()} className="grid size-10 place-items-center rounded-xl text-ink/70 hover:bg-ink/[0.07] hover:text-ink" aria-label="Upload files" title="Upload (or drop files on the board)">
+          <button onClick={() => fileRef.current?.click()} className="grid size-10 place-items-center rounded-xl text-ink/75 transition-[background-color,transform] hover:bg-ink/10 hover:text-ink active:scale-90" aria-label="Upload files" title="Upload (or drop files on the board)">
             <Upload className="size-[18px]" />
           </button>
         </div>
@@ -279,7 +280,6 @@ function Board({ boardId }: { boardId: string }) {
               <p className="font-display mt-6 text-3xl">Start with an idea</p>
               <div className="pointer-events-auto mt-6 flex flex-wrap justify-center gap-2">
                 <button
-                  data-kind="image"
                   className="btn-primary"
                   onClick={() => {
                     const p = center()
@@ -290,7 +290,7 @@ function Board({ boardId }: { boardId: string }) {
                 >
                   <Sparkles className="size-4" /> Prompt and image
                 </button>
-                <button className="btn-ghost !h-10" onClick={() => setChatOpen(true)}>
+                <button className="btn-ghost !h-10" onClick={() => morph(() => setChatOpen(true))}>
                   <MessageSquare className="size-4" /> Chat
                 </button>
               </div>
@@ -299,7 +299,7 @@ function Board({ boardId }: { boardId: string }) {
         )}
 
         {menu && (
-          <div className="rise fixed z-50 w-48 rounded-2xl border border-[var(--line-strong)] bg-paper-2 p-1.5 shadow-[var(--lift)]" style={{ left: menu.x, top: menu.y }} role="menu">
+          <div className="menu pop fixed z-50 w-48" style={{ left: menu.x, top: menu.y }} role="menu">
             {PALETTE.map((p) => (
               <button
                 key={p.kind}
@@ -308,7 +308,7 @@ function Board({ boardId }: { boardId: string }) {
                   add(p.kind, { x: menu.flow.x + FRAME[p.kind].width / 2, y: menu.flow.y + FRAME[p.kind].height / 2 })
                   setMenu(null)
                 }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-ink/85 hover:bg-ink/[0.06]"
+                className="menu-item"
               >
                 <p.icon className="size-4 text-(--kind)" /> {p.label}
                 <span className="ml-auto font-mono text-[11px] text-[var(--faint)]">{p.key}</span>
@@ -321,10 +321,10 @@ function Board({ boardId }: { boardId: string }) {
       </div>
 
       {chatOpen && (
-        <aside data-kind="chat" className="flex w-[420px] shrink-0 flex-col bg-paper-2 max-md:fixed max-md:inset-0 max-md:z-50 max-md:w-full">
+        <aside className="vt-panel flex w-[420px] shrink-0 flex-col bg-paper-2 max-md:fixed max-md:inset-0 max-md:z-50 max-md:w-full">
           <div className="flex h-12 shrink-0 items-center justify-between px-4">
             <span className="flex items-center gap-2 text-[15px] font-medium text-ink">
-              <MessageSquare className="size-4 text-(--kind)" /> Chat
+              <MessageSquare className="size-4" /> Chat
             </span>
             <div className="flex items-center">
               {chatId && (
@@ -332,7 +332,7 @@ function Board({ boardId }: { boardId: string }) {
                   New
                 </button>
               )}
-              <button className="icon-btn" onClick={() => setChatOpen(false)} aria-label="Close chat">
+              <button className="icon-btn" onClick={() => morph(() => setChatOpen(false))} aria-label="Close chat">
                 <X className="size-4" />
               </button>
             </div>
@@ -416,7 +416,7 @@ function TopBar({ onToggleChat, chatOpen, onUpload }: { onToggleChat: () => void
         <button className="btn-ghost !h-8 max-md:hidden" onClick={onUpload}>
           <Upload className="size-3.5" /> Upload
         </button>
-        <button className={"btn-primary !h-8 !px-4 !text-[13px]"} onClick={onToggleChat} data-kind="chat" aria-pressed={chatOpen}>
+        <button className={`chip !h-8 ${chatOpen ? "chip-active" : ""}`} onClick={onToggleChat} aria-pressed={chatOpen}>
           <MessageSquare className="size-3.5" /> Chat
         </button>
       </div>

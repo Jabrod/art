@@ -3,7 +3,9 @@
 /** The space beside a chat where what the assistant built runs, and can be read, edited and saved. */
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, Copy, Download, Loader2, Maximize2, Minimize2, RotateCw, Undo2, Wrench, X } from "lucide-react"
-import { fileName, previewOf, type Artifact } from "@/lib/artifacts"
+import { fileName, previewOf, type Artifact, type Part } from "@/lib/artifacts"
+import { morph, usePresence } from "@/lib/motion"
+import { Segmented } from "@/components/ui/Segmented"
 import { Select } from "@/components/ui/Select"
 import { Markdown } from "./Markdown"
 
@@ -19,9 +21,15 @@ interface Props {
   onFix?: (a: Artifact, error: string) => void
   /** covers the screen instead of sitting beside the chat */
   overlay?: boolean
+  leaving?: true
 }
 
-export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdit, onFix, overlay }: Props) {
+const VIEWS = [
+  { value: "preview" as const, label: "Preview" },
+  { value: "code" as const, label: "Code" },
+]
+
+export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdit, onFix, overlay, leaving }: Props) {
   const a = artifacts.find((x) => x.id === openId) ?? artifacts[artifacts.length - 1]
   const [tab, setTab] = useState<"preview" | "code">("preview")
   const [full, setFull] = useState(false)
@@ -34,7 +42,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || (e.target as HTMLElement).tagName === "TEXTAREA") return
-      if (full) setFull(false)
+      if (full) morph(() => setFull(false))
       else onClose()
     }
     document.addEventListener("keydown", esc)
@@ -42,6 +50,12 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
   }, [full, onClose])
 
   if (!a) return null
+
+  // a page's own files, with any edits made to them
+  const parts = (a.parts ?? []).map((p) => {
+    const own = artifacts.find((x) => x.messageId === a.messageId && x.lang === p.lang && x.code === p.code)
+    return { lang: p.lang, code: (own && edits[own.id]) ?? p.code }
+  })
 
   const download = () => {
     const href = URL.createObjectURL(new Blob([code], { type: "text/plain" }))
@@ -55,7 +69,8 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
   return (
     <section
       aria-label={a.title}
-      className={`flex min-w-0 flex-col bg-paper-2 ${full || overlay ? "fixed inset-0 z-[80]" : "rise max-lg:fixed max-lg:inset-0 max-lg:z-[80] lg:w-[54%] lg:shrink-0 lg:border-l lg:border-[var(--line)]"}`}
+      data-leaving={leaving}
+      className={`vt-panel flex min-w-0 flex-col bg-paper-2 ${full ? "fixed inset-0 z-[80]" : overlay ? "sheet fixed inset-0 z-[80]" : "max-lg:fixed max-lg:inset-0 max-lg:z-[80] lg:w-[54%] lg:shrink-0 lg:border-l lg:border-[var(--line)]"}`}
     >
       <div className="flex h-14 shrink-0 items-center gap-1 border-b border-[var(--line)] px-3">
         {artifacts.length > 1 ? (
@@ -64,13 +79,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
           <h2 className="mr-auto min-w-0 truncate pl-1 text-[15px] font-medium text-ink">{a.title}</h2>
         )}
         {a.view && a.complete && (
-          <div className="mx-1 flex rounded-full bg-ink/10 p-0.5" role="group" aria-label="View">
-            {(["preview", "code"] as const).map((t) => (
-              <button key={t} aria-pressed={showing === t} onClick={() => setTab(t)} className={`h-8 rounded-full px-3 text-[13px] font-medium ${showing === t ? "bg-(--kind) text-on" : "text-ink/85 hover:text-ink"}`}>
-                {t === "preview" ? "Preview" : "Code"}
-              </button>
-            ))}
-          </div>
+          <Segmented small label="View" value={showing} onChange={setTab} items={VIEWS} className="mx-1 !bg-paper" />
         )}
         {showing === "preview" && a.view !== "markdown" && (
           <button className="icon-btn" onClick={() => setRun((r) => r + 1)} aria-label="Run again" title="Run again">
@@ -99,7 +108,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
           <Download className="size-4" />
         </button>
         {!overlay && (
-          <button className="icon-btn max-lg:hidden" onClick={() => setFull((f) => !f)} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}>
+          <button className="icon-btn max-lg:hidden" onClick={() => morph(() => setFull((f) => !f))} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}>
             {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
           </button>
         )}
@@ -108,7 +117,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
         </button>
       </div>
       {showing === "preview" ? (
-        <Preview key={`${a.id}-${run}`} artifact={a} code={code} siblings={artifacts.filter((x) => x.messageId === a.messageId && x.id !== a.id).map((x) => ({ lang: x.lang, code: edits[x.id] ?? x.code }))} onFix={onFix} />
+        <Preview key={`${a.id}-${run}`} artifact={a} code={code} parts={parts} onFix={onFix} />
       ) : (
         <textarea
           key={a.id}
@@ -127,18 +136,20 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
           spellCheck={false}
           wrap="off"
           aria-label="Code"
-          className="min-h-0 flex-1 resize-none bg-paper p-4 font-mono text-[13px] leading-[1.65] text-ink/95 scroll-thin focus-visible:shadow-[inset_0_0_0_2px_var(--kind)]"
+          className="min-h-0 flex-1 resize-none bg-paper p-4 font-mono text-[13px] leading-[1.65] text-ink/95 scroll-thin focus-visible:shadow-[inset_0_0_0_2px_var(--color-blue)]"
         />
       )}
     </section>
   )
 }
 
-function Preview({ artifact, code, siblings, onFix }: { artifact: Artifact; code: string; siblings: { lang: string; code: string }[]; onFix?: Props["onFix"] }) {
+function Preview({ artifact, code, parts, onFix }: { artifact: Artifact; code: string; parts: Part[]; onFix?: Props["onFix"] }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [doc, setDoc] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const files = useMemo(() => JSON.stringify(siblings), [siblings])
+  const [ready, setReady] = useState(false)
+  const cover = usePresence(!ready && !error, 220)
+  const files = useMemo(() => JSON.stringify(parts), [parts])
 
   useEffect(() => {
     if (artifact.view === "markdown") return
@@ -172,17 +183,17 @@ function Preview({ artifact, code, siblings, onFix }: { artifact: Artifact; code
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {doc === null && !error && (
-        <div className="grid flex-1 place-items-center" aria-label="Loading">
-          <Loader2 className="size-5 animate-spin text-(--kind)" />
+      {cover.shown && (
+        <div data-leaving={cover.leaving} className="fade absolute inset-0 z-10 grid place-items-center bg-paper-2" role="status" aria-label="Starting">
+          <Loader2 className="size-5 animate-spin text-ink/70" />
         </div>
       )}
-      {doc !== null && <iframe ref={frame} title={artifact.title} srcDoc={doc} sandbox="allow-scripts allow-forms allow-modals" referrerPolicy="no-referrer" className="min-h-0 w-full flex-1 border-0 bg-white" />}
+      {doc !== null && <iframe ref={frame} title={artifact.title} srcDoc={doc} sandbox="allow-scripts allow-forms allow-modals" referrerPolicy="no-referrer" onLoad={() => setReady(true)} className="min-h-0 w-full flex-1 border-0 bg-white" />}
       {error && (
-        <div role="alert" data-kind="image" className="on-kind flex shrink-0 items-center gap-3 bg-(--kind) px-4 py-2.5 text-[13px] leading-5 text-on">
+        <div role="alert" className="rise flex shrink-0 items-center gap-3 border-t border-[var(--line-strong)] bg-paper-3 px-4 py-2.5 text-[13px] leading-5 text-ink">
           <p className="min-w-0 flex-1 break-words font-mono text-[12px]">{error}</p>
           {onFix && (
-            <button className="chip-on shrink-0" onClick={() => onFix(artifact, error)}>
+            <button className="btn-primary !h-9 shrink-0 !px-4" onClick={() => onFix(artifact, error)}>
               <Wrench className="size-3.5" /> Fix this
             </button>
           )}

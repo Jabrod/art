@@ -12,7 +12,7 @@ import { BoardPicker } from "@/components/ui/BoardPicker"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
 import { Lightbox, MediaCard, type CardAsset } from "@/components/studio/MediaCard"
 
-export const MediaTurn = memo(function MediaTurn({ making: m, onRetry, onReuse, onAdd }: { making: Making; onRetry: (m: Making) => void; onReuse: (m: Making) => void; onAdd?: (assets: AssetRef[], prompt: string) => void }) {
+export const MediaTurn = memo(function MediaTurn({ making: m, fresh, onRetry, onReuse, onAdd }: { making: Making; /** just asked for, so it arrives rather than being there */ fresh?: boolean; onRetry: (m: Making) => void; onReuse: (m: Making) => void; onAdd?: (assets: AssetRef[], prompt: string) => void }) {
   const [view, setView] = useState<CardAsset | null>(null)
   const Icon = KIND[m.kind].icon
   const ratio = (m.aspect ?? (m.kind === "video" ? "16:9" : "1:1")).split(":").map(Number)
@@ -20,15 +20,15 @@ export const MediaTurn = memo(function MediaTurn({ making: m, onRetry, onReuse, 
   const grid = m.kind === "audio" ? "max-w-lg" : m.count > 1 ? "grid grid-cols-2 gap-2" : tall ? "max-w-[min(400px,80%)]" : ratio[0] === ratio[1] ? "max-w-[560px]" : ""
   const single = m.assets.length === 1 ? m.assets[0] : null
   return (
-    <div data-kind={m.kind} className="mb-10">
+    <div data-kind={m.kind} className={`mb-10 ${fresh ? "rise" : ""}`}>
       <div className="mb-4 flex justify-end">
-        <div className="flex max-w-[85%] items-start gap-2 whitespace-pre-wrap rounded-3xl rounded-br-lg bg-(--kind) px-4 py-2.5 text-[15px] font-medium leading-6 text-on">
-          <Icon className="mt-1 size-4 shrink-0" aria-hidden />
+        <div className="flex max-w-[85%] items-start gap-2 whitespace-pre-wrap rounded-3xl rounded-br-lg bg-paper-3 px-4 py-2.5 text-[15px] leading-6 text-ink">
+          <Icon className="mt-1 size-4 shrink-0 text-(--kind)" aria-hidden />
           <span className="min-w-0 break-words">{m.prompt}</span>
         </div>
       </div>
       {m.status === "error" ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-(--kind) px-4 py-3 text-[14px] leading-6" role="alert">
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line-strong)] bg-paper-2 px-4 py-3 text-[14px] leading-6" role="alert">
           <p className="min-w-0 flex-1 text-ink">{m.error}</p>
           <button className="btn-primary !h-9" onClick={() => onRetry(m)}>
             <RotateCcw className="size-3.5" /> Try again
@@ -40,13 +40,13 @@ export const MediaTurn = memo(function MediaTurn({ making: m, onRetry, onReuse, 
             {m.status === "working"
               ? Array.from({ length: m.count }, (_, i) => (
                   <div key={i} className="generating grid place-items-center rounded-2xl" style={m.kind === "audio" ? { height: 62 } : { aspectRatio: `${ratio[0]} / ${ratio[1]}` }} role="status" aria-label={`Making your ${KIND[m.kind].label.toLowerCase()}`}>
-                    <Loader2 className="size-5 animate-spin text-(--kind)" />
+                    <Loader2 className="size-5 animate-spin text-ink/80" />
                   </div>
                 ))
-              : m.assets.map((a) => (m.kind === "audio" ? <VoiceClip key={a.id} asset={a} label={m.prompt} /> : <MediaCard key={a.id} asset={a} bare develop onOpen={() => setView({ ...a, prompt: m.prompt })} />))}
+              : m.assets.map((a) => (m.kind === "audio" ? <VoiceClip key={a.id} asset={a} label={m.prompt} /> : <MediaCard key={a.id} asset={a} bare develop={fresh} onOpen={() => setView({ ...a, prompt: m.prompt })} />))}
           </div>
           {m.status === "done" && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <div className={`mt-2.5 flex flex-wrap items-center gap-1.5 ${fresh ? "rise" : ""}`}>
               {onAdd ? (
                 <button className="btn-ghost" onClick={() => onAdd(m.assets, m.prompt)}>
                   Add to board

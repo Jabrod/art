@@ -7,17 +7,18 @@ import { AudioLines, Clapperboard, Image as ImageIcon, Library, LayoutGrid, LogO
 import { pub, useApp } from "@/lib/app-state"
 import { InstallButton } from "./InstallButton"
 import { store } from "@/lib/store"
-import type { Room } from "@/lib/kinds"
+import { dropChat, loadChat } from "@/lib/kept"
+import { morph, usePresence } from "@/lib/motion"
 import { isPaid } from "@/lib/maker"
 import { useMaking } from "@/lib/making"
 
-const NAV: { href: string; label: string; icon: typeof ImageIcon; kind: Room }[] = [
-  { href: "/image", label: "Images", icon: ImageIcon, kind: "image" },
-  { href: "/video", label: "Videos", icon: Clapperboard, kind: "video" },
-  { href: "/voice", label: "Voice", icon: AudioLines, kind: "audio" },
-  { href: "/boards", label: "Boards", icon: LayoutGrid, kind: "board" },
-  { href: "/editor", label: "Editor", icon: Scissors, kind: "edit" },
-  { href: "/library", label: "Library", icon: Library, kind: "library" },
+const NAV: { href: string; label: string; icon: typeof ImageIcon }[] = [
+  { href: "/image", label: "Images", icon: ImageIcon },
+  { href: "/video", label: "Videos", icon: Clapperboard },
+  { href: "/voice", label: "Voice", icon: AudioLines },
+  { href: "/boards", label: "Boards", icon: LayoutGrid },
+  { href: "/editor", label: "Editor", icon: Scissors },
+  { href: "/library", label: "Library", icon: Library },
 ]
 
 function groupByDay(chats: { updatedAt: string }[]) {
@@ -36,7 +37,10 @@ function groupByDay(chats: { updatedAt: string }[]) {
 /** Beside the page on computers (full or a rail), a drawer on phones. */
 export function Sidebar() {
   const pathname = usePathname()
-  const { sidebarOpen, setSidebar, newChat, drawer, setDrawer } = useApp()
+  const sidebarOpen = useApp((s) => s.sidebarOpen)
+  const drawer = useApp((s) => s.drawer)
+  const { setSidebar, newChat, setDrawer } = useApp.getState()
+  const phone = usePresence(drawer)
 
   useEffect(() => setDrawer(false), [pathname, setDrawer])
   useEffect(() => {
@@ -48,25 +52,25 @@ export function Sidebar() {
 
   return (
     <>
-      {drawer && (
-        <div className="fixed inset-0 z-[85] flex bg-black/60 md:hidden" onMouseDown={(e) => e.target === e.currentTarget && setDrawer(false)}>
-          <Panel className="rise w-[min(300px,86vw)]" onClose={() => setDrawer(false)} drawer />
+      {phone.shown && (
+        <div data-leaving={phone.leaving} className="fade fixed inset-0 z-[85] flex bg-black/60 md:hidden" onMouseDown={(e) => e.target === e.currentTarget && setDrawer(false)}>
+          <Panel className="drawer w-[min(300px,86vw)]" onClose={() => setDrawer(false)} drawer />
         </div>
       )}
       {sidebarOpen ? (
-        <Panel className="w-[264px] max-md:hidden" onClose={() => setSidebar(false)} />
+        <Panel className="vt-sidebar w-[264px] max-md:hidden" onClose={() => morph(() => setSidebar(false))} />
       ) : (
-        <div className="room flex w-14 shrink-0 flex-col items-center gap-2 bg-paper-2 py-3 max-md:hidden">
-          <button onClick={() => setSidebar(true)} className="icon-btn" aria-label="Open sidebar" title="Open sidebar">
+        <div className="vt-sidebar flex w-14 shrink-0 flex-col items-center gap-2 bg-paper-2 py-3 max-md:hidden">
+          <button onClick={() => morph(() => setSidebar(true))} className="icon-btn" aria-label="Open sidebar" title="Open sidebar">
             <PanelLeftOpen className="size-4" />
           </button>
-          <Link href="/" onClick={newChat} data-kind="chat" className="on-kind grid size-9 place-items-center rounded-xl bg-(--kind) text-on" aria-label="New chat" title="New chat">
+          <Link href="/" onClick={newChat} className="grid size-9 place-items-center rounded-xl bg-ink text-on transition-transform active:scale-90" aria-label="New chat" title="New chat">
             <Plus className="size-5" />
           </Link>
           {NAV.map((n) => {
             const on = isAt(pathname, n.href)
             return (
-              <Link key={n.href} href={n.href} data-kind={n.kind} aria-current={on ? "page" : undefined} className={`grid size-9 place-items-center rounded-xl ${on ? "on-kind bg-(--kind) text-on" : "text-(--kind) hover:bg-ink/10"}`} aria-label={n.label} title={n.label}>
+              <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} className={`grid size-9 place-items-center rounded-xl transition-colors ${on ? "bg-ink/[0.12] text-ink" : "text-ink/75 hover:bg-ink/10 hover:text-ink"}`} aria-label={n.label} title={n.label}>
                 <n.icon className="size-[18px]" />
               </Link>
             )
@@ -82,7 +86,9 @@ const isAt = (pathname: string, href: string) => pathname.startsWith(href) || (h
 function Panel({ className, onClose, drawer }: { className: string; onClose: () => void; drawer?: boolean }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { me, chats, removeChat, toast, newChat, openPlans, setDrawer } = useApp()
+  const me = useApp((s) => s.me)
+  const chats = useApp((s) => s.chats)
+  const { removeChat, toast, newChat, openPlans, setDrawer } = useApp.getState()
   const [q, setQ] = useState("")
   const [searching, setSearching] = useState(false)
 
@@ -99,18 +105,19 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
     return out
   }, [chats, q])
 
+  const at = NAV.findIndex((n) => isAt(pathname, n.href))
   const credits = me?.credits
   const left = credits && credits.limit > 0 ? Math.max(0, Math.min(100, (credits.left / credits.limit) * 100)) : 0
   const paid = isPaid(credits)
 
   return (
-    <aside className={`room flex shrink-0 flex-col bg-paper-2 ${className}`}>
+    <aside className={`flex shrink-0 flex-col bg-paper-2 ${className}`}>
       <div className="flex items-center justify-between px-4 pb-2 pt-4">
         <Link href="/" className="flex items-center gap-1.5" aria-label="Jabrod Art Studio">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={pub("/brand/jabrod-mark.png")} alt="" className="h-6 w-auto" />
           <span className="text-[17px] font-medium lowercase tracking-[-0.03em] text-ink">jabrod</span>
-          <span className="text-[17px] font-medium lowercase tracking-[-0.03em] text-chat">art</span>
+          <span className="text-[17px] font-medium lowercase tracking-[-0.03em] text-act">art</span>
         </Link>
         <div className="flex items-center">
           <button onClick={() => setSearching((s) => !s)} className="icon-btn" aria-label="Search chats" title="Search chats" aria-expanded={searching}>
@@ -123,7 +130,7 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
       </div>
 
       {searching && (
-        <div className="px-3 pb-2">
+        <div className="rise px-3 pb-2">
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats" aria-label="Search chats" className="field h-9 w-full text-sm" />
         </div>
       )}
@@ -135,18 +142,19 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
             newChat()
             setDrawer(false)
           }}
-          data-kind="chat"
-          className="btn-primary !h-11 w-full focus-visible:!outline-ink"
+          className="flex h-10 w-full items-center gap-3 rounded-xl bg-ink px-3 text-[14px] font-semibold text-on transition-[background-color,transform] hover:bg-white active:scale-[0.98]"
         >
           <Plus className="size-[18px]" /> New chat
         </Link>
       </div>
-      <nav className="space-y-0.5 px-3" aria-label="Studio">
+      <nav className="relative mx-3 space-y-0.5" aria-label="Studio">
+        {/* slides to the page you're on; rows are 40px, 2px apart */}
+        <span aria-hidden className="absolute inset-x-0 top-0 h-10 rounded-xl bg-ink/[0.1] transition-[transform,opacity] duration-300" style={{ transform: `translateY(${Math.max(0, at) * 42}px)`, opacity: at < 0 ? 0 : 1 }} />
         {NAV.map((n) => {
           const on = isAt(pathname, n.href)
           return (
-            <Link key={n.href} href={n.href} data-kind={n.kind} aria-current={on ? "page" : undefined} className={`nav-item ${on ? "nav-active" : ""}`}>
-              <n.icon className={`size-[18px] ${on ? "" : "text-(--kind)"}`} /> {n.label}
+            <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} className={`nav-item ${on ? "font-medium !text-ink" : ""}`}>
+              <n.icon className="size-[18px]" /> {n.label}
             </Link>
           )
         })}
@@ -158,7 +166,7 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
             <p className="label px-3 pb-1 pt-2">{g.label}</p>
             {g.items.map((c) => (
               <div key={c.id} className="group relative">
-                <Link href={`/c/${c.id}`} className={`block truncate rounded-xl py-2 pl-3 pr-8 text-[13.5px] ${pathname === `/c/${c.id}` ? "bg-paper-3 font-medium text-ink" : "text-ink/85 hover:bg-ink/[0.07] hover:text-ink"}`}>
+                <Link href={`/c/${c.id}`} onPointerEnter={() => loadChat(c.id).catch(() => undefined)} className={`block truncate rounded-xl py-2 pl-3 pr-8 text-[13.5px] transition-colors ${pathname === `/c/${c.id}` ? "bg-paper-3 font-medium text-ink" : "text-ink/85 hover:bg-ink/[0.07] hover:text-ink"}`}>
                   {c.title}
                 </Link>
                 <button
@@ -167,6 +175,7 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
                     try {
                       await store.deleteChat(c.id)
                       removeChat(c.id)
+                      dropChat(c.id)
                       useMaking.getState().forget(c.id)
                       localStorage.removeItem(`jabrod-art:edits:${c.id}`)
                       if (pathname === `/c/${c.id}`) {
@@ -190,21 +199,21 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
 
       <div className="p-3">
         {credits && store.mode === "remote" && (
-          <button onClick={() => openPlans()} className="block w-full rounded-2xl bg-paper-3 p-3 text-left hover:brightness-110">
+          <button onClick={() => openPlans()} className="block w-full rounded-2xl bg-paper-3 p-3 text-left transition-colors hover:bg-ink/[0.14]">
             <span className="flex items-baseline justify-between gap-2 text-[13px]">
               <span className="font-medium text-ink">{credits.plan ?? (paid ? "Paid" : "Free")}</span>
               <span className="text-[var(--muted)]">{credits.left} credits left</span>
             </span>
             <span className="mt-2.5 block h-2 overflow-hidden rounded-full bg-ink/15">
-              <span className="block h-full rounded-full bg-chat transition-[width] duration-500" style={{ width: `${left}%` }} />
+              <span className="block h-full rounded-full bg-act transition-transform duration-700" style={{ transform: `translateX(${left - 100}%)` }} />
             </span>
-            <span className="mt-2.5 block text-[13px] font-medium text-chat">{paid ? "Your plan" : "See plans"}</span>
+            <span className="mt-2.5 block text-[13px] font-medium text-act">{paid ? "Your plan" : "See plans"}</span>
           </button>
         )}
         {store.mode === "local" && <p className="rounded-2xl bg-paper-3 p-3 text-[12.5px] leading-5 text-[var(--muted)]">Local mode. AI needs art.jabrod.com.</p>}
         <InstallButton className="btn-ghost mt-3 !h-9 w-full" />
         <div className="mt-3 flex items-center gap-2.5 px-1">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-audio text-[13px] font-semibold uppercase text-on">{(me?.user?.name ?? "?").slice(0, 1)}</span>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sky text-[13px] font-semibold uppercase text-on">{(me?.user?.name ?? "?").slice(0, 1)}</span>
           <div className="min-w-0">
             <p className="truncate text-[13px] text-ink">{me?.user?.name}</p>
             <p className="truncate text-[12px] text-[var(--faint)]">{me?.user?.email}</p>

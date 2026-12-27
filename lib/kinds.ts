@@ -1,7 +1,7 @@
 import { AudioLines, Clapperboard, Image as ImageIcon, MessageCircle } from "lucide-react"
 import type { MediaKind } from "@/lib/board"
 
-/** What the composer can make: a chat reply, or one kind of media. Its colour is data-kind (globals.css). */
+/** What the composer can make: a chat reply, or one kind of media. */
 export type StudioKind = "chat" | MediaKind
 export const STUDIO_KINDS: StudioKind[] = ["chat", "image", "video", "audio"]
 
@@ -12,13 +12,5 @@ export const KIND: Record<StudioKind, { label: string; title: string; plural: st
   audio: { label: "Voice", title: "Make a voiceover", plural: "voiceovers", placeholder: "Write the words to speak", icon: AudioLines },
 }
 
-/** Where each part of the studio sits in the colour system. */
+/** Everything that has a drawing (components/ui/KindArt.tsx). */
 export type Room = StudioKind | "board" | "edit" | "library"
-export const roomFor = (path: string): Room =>
-  path.startsWith("/image") ? "image"
-  : path.startsWith("/video") ? "video"
-  : path.startsWith("/voice") ? "audio"
-  : path.startsWith("/editor") ? "edit"
-  : path.startsWith("/boards") || path.startsWith("/b/") ? "board"
-  : path.startsWith("/library") ? "library"
-  : "chat"

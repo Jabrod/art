@@ -62,13 +62,13 @@ export function Inspector({ node }: { node: FlowNode }) {
 
   return (
     <div data-kind={kind} className="rise absolute bottom-3 right-3 top-[68px] z-10 flex w-[280px] flex-col overflow-hidden rounded-2xl bg-paper-2 shadow-[var(--lift-high)] max-md:left-3 max-md:top-auto max-md:max-h-[46%] max-md:w-auto" aria-label={`${KIND_LABEL[kind]} settings`}>
-      <div className="on-kind flex h-11 shrink-0 items-center gap-2 bg-(--kind) px-4 text-on">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--line)] px-4 text-ink">
         <span className="text-[14px] font-semibold">{KIND_LABEL[kind]}</span>
         <div className="ml-auto flex">
-          <button className="icon-btn !text-on hover:!bg-on/15" onClick={() => useBoard.getState().duplicateSelected()} aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)">
+          <button className="icon-btn" onClick={() => useBoard.getState().duplicateSelected()} aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)">
             <Copy className="size-3.5" />
           </button>
-          <button className="icon-btn !text-on hover:!bg-on/15" onClick={() => useBoard.getState().removeNodes([node.id])} aria-label="Delete (Del)" title="Delete (Del)">
+          <button className="icon-btn" onClick={() => useBoard.getState().removeNodes([node.id])} aria-label="Delete (Del)" title="Delete (Del)">
             <Trash2 className="size-3.5" />
           </button>
         </div>
@@ -103,7 +103,7 @@ export function Inspector({ node }: { node: FlowNode }) {
             {vm.audio && (
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-[13px] text-ink/85">
                 Generate sound
-                <input type="checkbox" checked={Boolean(d.audio)} onChange={(e) => set({ audio: e.target.checked })} className="size-4 accent-(--kind)" />
+                <input type="checkbox" checked={Boolean(d.audio)} onChange={(e) => set({ audio: e.target.checked })} className="size-4 accent-blue" />
               </label>
             )}
           </>

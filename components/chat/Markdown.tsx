@@ -55,12 +55,12 @@ export const Markdown = memo(function Markdown({ text, renderPrompt, onOpen }: {
             if (artifact) {
               const Icon = artifact.view ? VIEW_ICON[artifact.view] : FileCode2
               return (
-                <button type="button" onClick={() => onOpen(content)} className="on-kind my-3 flex w-full max-w-md items-center gap-3 rounded-2xl bg-(--kind) p-2.5 pr-4 text-left text-on transition-[filter] hover:brightness-110 focus-visible:outline-ink">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-on text-(--kind)">
+                <button type="button" onClick={() => onOpen(content)} className="my-3 flex w-full max-w-md items-center gap-3 rounded-2xl border border-[var(--line-strong)] bg-paper-2 p-2.5 pr-4 text-left text-ink transition-[background-color,transform] hover:bg-paper-3 active:scale-[0.985]">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-blue/15 text-blue">
                     <Icon className="size-5" />
                   </span>
                   <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{artifact.title}</span>
-                  <span className="text-[13px] font-medium">Open</span>
+                  <span className="text-[13px] font-medium text-blue">Open</span>
                 </button>
               )
             }

@@ -7,10 +7,11 @@
  * (files under /exports) save back to the Library. The web build is single-threaded, so long or
  * high-resolution exports take a while; the AI Director isn't in the web build yet.
  */
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { FolderOpen, Loader2, Save, X } from "lucide-react"
 import { BASE, useApp } from "@/lib/app-state"
+import { usePresence } from "@/lib/motion"
 import { probeFile } from "@/lib/media"
 import { store, type LibraryAsset } from "@/lib/store"
 import { KindArt } from "@/components/ui/KindArt"
@@ -34,6 +35,8 @@ export function EditorPage() {
   const [picker, setPicker] = useState<LibraryAsset[] | null>(null)
   const [exports, setExports] = useState<{ path: string; size: number }[] | null>(null)
   const opened = useRef(false)
+  const dialog = usePresence(useMemo(() => (picker || exports ? { picker, exports } : null), [picker, exports]))
+  const cover = usePresence(!ready, 300)
 
   const fc = useCallback(() => (frame.current?.contentWindow as Win | null)?.filmcraft ?? null, [])
 
@@ -118,7 +121,7 @@ export function EditorPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="on-kind flex min-h-12 shrink-0 flex-wrap items-center gap-2 bg-(--kind) px-3 py-1.5 text-on">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 bg-paper-2 px-4 py-1.5">
         <h1 className="text-[16px] font-semibold">Editor</h1>
         <div className="ml-auto flex items-center gap-2">
           {busy && (
@@ -126,10 +129,10 @@ export function EditorPage() {
               <Loader2 className="size-3.5 animate-spin" /> {busy}
             </span>
           )}
-          <button className="chip-on disabled:cursor-not-allowed disabled:opacity-60" disabled={!ready} onClick={showPicker}>
+          <button className="chip disabled:cursor-not-allowed disabled:opacity-60" disabled={!ready} onClick={showPicker}>
             <FolderOpen className="size-3.5" /> Open<span className="max-sm:hidden"> from Library</span>
           </button>
-          <button className="chip-on disabled:cursor-not-allowed disabled:opacity-60" disabled={!ready} onClick={showExports}>
+          <button className="chip disabled:cursor-not-allowed disabled:opacity-60" disabled={!ready} onClick={showExports}>
             <Save className="size-3.5" /> Save<span className="max-sm:hidden"> export to Library</span>
           </button>
         </div>
@@ -137,8 +140,8 @@ export function EditorPage() {
 
       <div className="relative min-h-0 flex-1">
         <iframe ref={frame} src={`${BASE}/editor-app/index.html`} title="Editor" className="absolute inset-0 h-full w-full border-0 bg-paper" allow="autoplay; clipboard-read; clipboard-write" />
-        {!ready && (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-paper p-6" role="status">
+        {cover.shown && (
+          <div data-leaving={cover.leaving} className="fade pointer-events-none absolute inset-0 grid place-items-center bg-paper p-6" role="status">
             <div className="w-full max-w-[340px] text-center">
               <KindArt kind="edit" className="aspect-[16/10] w-full rounded-3xl" />
               <p className="font-display mt-6 text-2xl">Opening the Editor</p>
@@ -148,32 +151,32 @@ export function EditorPage() {
         <p className="absolute inset-x-0 bottom-0 bg-paper-2 px-4 py-2 text-center text-[12px] text-[var(--muted)] md:hidden">Editing works best on a computer.</p>
       </div>
 
-      {(picker || exports) && (
-        <div className="fixed inset-0 z-[90] grid place-items-center bg-black/65 p-4" onMouseDown={(e) => e.target === e.currentTarget && (setPicker(null), setExports(null))}>
-          <div className="rise w-full max-w-lg rounded-2xl border border-[var(--line-strong)] bg-paper-2 p-5 shadow-[var(--lift-high)]" role="dialog" aria-modal="true">
+      {dialog.shown && (
+        <div data-leaving={dialog.leaving} className="fade fixed inset-0 z-[90] grid place-items-center bg-black/65 p-4" onMouseDown={(e) => e.target === e.currentTarget && (setPicker(null), setExports(null))}>
+          <div className="sheet w-full max-w-lg rounded-2xl border border-[var(--line-strong)] bg-paper-2 p-5 shadow-[var(--lift-high)]" role="dialog" aria-modal="true">
             <div className="flex items-center justify-between">
-              <p className="text-[15px] font-medium text-ink">{picker ? "Open from your Library" : "Save an export to your Library"}</p>
+              <p className="text-[15px] font-medium text-ink">{dialog.shown.picker ? "Open from your Library" : "Save an export to your Library"}</p>
               <button className="icon-btn" aria-label="Close" onClick={() => (setPicker(null), setExports(null))}>
                 <X className="size-4" />
               </button>
             </div>
             <div className="mt-3 max-h-[50vh] overflow-y-auto scroll-thin">
-              {picker?.length === 0 && <p className="py-6 text-center text-[13px] text-[var(--faint)]">Nothing in your Library yet.</p>}
-              {picker?.map((a) => (
+              {dialog.shown.picker?.length === 0 && <p className="py-6 text-center text-[13px] text-[var(--faint)]">Nothing in your Library yet.</p>}
+              {dialog.shown.picker?.map((a) => (
                 <button
                   key={a.id}
                   onClick={() => {
                     setPicker(null)
                     openUrl(a.url, a.name ?? `${a.kind}-${a.id.slice(0, 6)}`)
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13px] text-ink/90 hover:bg-ink/10"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13px] text-ink/90 transition-colors hover:bg-ink/10"
                 >
                   <span data-kind={a.kind} className="w-12 shrink-0 text-[12px] font-medium text-(--kind)">{a.kind === "audio" ? "Voice" : a.kind === "image" ? "Image" : "Video"}</span>
                   <span className="min-w-0 flex-1 truncate">{a.name ?? a.prompt ?? a.id}</span>
                 </button>
               ))}
-              {exports?.length === 0 && <p className="py-6 text-center text-[13px] leading-6 text-[var(--faint)]">No exports yet. Export from the editor (File, then Export), then save it here.</p>}
-              {exports?.map((x) => (
+              {dialog.shown.exports?.length === 0 && <p className="py-6 text-center text-[13px] leading-6 text-[var(--faint)]">No exports yet. Export from the editor (File, then Export), then save it here.</p>}
+              {dialog.shown.exports?.map((x) => (
                 <button key={x.path} onClick={() => saveToLibrary(x.path)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13px] text-ink/90 hover:bg-ink/10">
                   <span className="min-w-0 flex-1 truncate">{x.path}</span>
                   <span className="shrink-0 font-mono text-[11px] text-[var(--faint)]">{(x.size / 1024 / 1024).toFixed(1)} MB</span>

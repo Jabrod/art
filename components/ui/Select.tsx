@@ -2,10 +2,10 @@
 
 import { ChevronDown } from "lucide-react"
 
-/** A native select in the studio's chip style (keyboard and screen-reader friendly for free). `on` = sitting on a pigment. */
-export function Select<T extends string>({ value, onChange, options, label, icon, on, className = "" }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string; icon?: React.ReactNode; on?: boolean; className?: string }) {
+/** A native select in the studio's chip style (keyboard and screen-reader friendly for free). */
+export function Select<T extends string>({ value, onChange, options, label, icon, className = "" }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string; icon?: React.ReactNode; className?: string }) {
   return (
-    <label title={label} className={`${on ? "chip-on" : "chip"} relative cursor-pointer pr-7 focus-within:outline-2 focus-within:outline-offset-2 ${on ? "focus-within:outline-on" : "focus-within:outline-(--kind)"} ${className}`}>
+    <label title={label} className={`chip cursor-pointer pr-7 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue ${className}`}>
       {icon}
       <span className="max-w-[180px] truncate">{options.find((o) => o.value === value)?.label ?? value}</span>
       <ChevronDown className="pointer-events-none absolute right-2.5 size-3.5" />

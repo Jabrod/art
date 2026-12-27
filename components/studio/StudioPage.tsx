@@ -7,9 +7,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { Loader2 } from "lucide-react"
 import type { MediaKind } from "@/lib/board"
 import { useApp } from "@/lib/app-state"
+import { assetsKey, firstAssets, useKept } from "@/lib/kept"
 import { KIND } from "@/lib/kinds"
 import { ArtError, store, type LibraryAsset } from "@/lib/store"
 import { buildRequest, Composer } from "@/components/chat/Composer"
@@ -38,19 +38,16 @@ const writeJobs = (jobs: PendingJob[]) => {
 
 export function StudioPage({ kind }: { kind: MediaKind }) {
   const params = useSearchParams()
-  const { models, toast, setCredits, loadMe } = useApp()
+  const models = useApp((s) => s.models)
+  const { toast, setCredits, loadMe } = useApp.getState()
+  const [opened] = useState(() => new Date().toISOString())
   const [prompt, setPrompt] = useState(params.get("prompt") ?? "")
-  const [assets, setAssets] = useState<LibraryAsset[] | null>(null)
+  const [assets, setAssets] = useKept<LibraryAsset[]>(assetsKey(kind), () => store.listAssets(kind), () => setAssets((cur) => cur ?? []), firstAssets(kind))
   const [pending, setPending] = useState<{ id: string; aspect: string }[]>([])
   const [jobs, setJobs] = useState<PendingJob[]>([])
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState<CardAsset | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-
-  const load = useCallback(() => {
-    store.listAssets(kind).then(setAssets).catch(() => setAssets([]))
-  }, [kind])
-  useEffect(load, [load])
 
   // Video jobs: resume the ones started earlier, poll every 5 s.
   useEffect(() => {
@@ -88,7 +85,7 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
       live = false
       clearInterval(t)
     }
-  }, [kind, jobs, toast, loadMe])
+  }, [kind, jobs, toast, loadMe, setAssets])
 
   async function generate() {
     const text = prompt.trim()
@@ -140,10 +137,10 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
   const ratioOf = (a: string) => a.replace(":", " / ")
 
   return (
-    <div data-kind={kind} className="h-full overflow-y-auto scroll-thin">
+    <div className="h-full overflow-y-auto scroll-thin">
       <div className="mx-auto max-w-6xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14">
         <div className="mx-auto max-w-3xl">
-          <h1 className="font-display pb-6 text-5xl text-(--kind) sm:text-6xl">{KIND[kind].title}</h1>
+          <h1 className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>
           <Composer kind={kind} value={prompt} onChange={setPrompt} onSubmit={generate} busy={busy} inputRef={inputRef} />
         </div>
         {assets?.length === 0 && pending.length === 0 && jobs.length === 0 ? (
@@ -160,16 +157,25 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
             {pending.map((p) => (
               <div key={p.id} role="status" className="generating rounded-2xl" style={kind === "audio" ? { height: 120 } : { aspectRatio: ratioOf(p.aspect) }} aria-label="Making it" />
             ))}
-            {assets?.map((a) => <MediaCard key={a.id} asset={a} onOpen={() => setView(a)} onReuse={reuse} />)}
+            {assets?.map((a) => <MediaCard key={a.id} asset={a} onOpen={() => setView(a)} onReuse={reuse} develop={a.createdAt > opened} />)}
           </div>
         )}
         {assets === null && (
-          <p className="mt-6 grid place-items-center" role="status" aria-label="Loading">
-            <Loader2 className="size-5 animate-spin text-(--kind)" />
-          </p>
+          <Waiting />
         )}
       </div>
       <Lightbox asset={view} onClose={() => setView(null)} />
+    </div>
+  )
+}
+
+/** Frames in the shape of what's coming, while a list loads for the first time. */
+export function Waiting() {
+  return (
+    <div className="mt-8 columns-2 gap-3 md:columns-3 [&>*]:mb-3" role="status" aria-label="Loading">
+      {["1/1", "3/4", "16/9", "4/3", "1/1", "16/9"].map((r, i) => (
+        <div key={i} className="skeleton rounded-2xl" style={{ aspectRatio: r }} />
+      ))}
     </div>
   )
 }

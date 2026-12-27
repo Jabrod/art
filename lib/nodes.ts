@@ -4,14 +4,14 @@ import { FRAME, mediaHeight, type ArtNode, type AssetRef, type BoardDoc, type No
 export const HEADER = 34
 export const FOOTER = 46
 
-/** Each kind's pigment (globals.css), as literals for the minimap and edges, which can't read a data-kind. */
+/** Each kind's colour (globals.css), as literals for the minimap and edges, which can't read a data-kind. */
 export const KIND_COLOR: Record<NodeKind, string> = {
-  prompt: "#ffb627",
-  note: "#ead3a4",
-  image: "#ff6f52",
-  video: "#63cf6e",
-  audio: "#ff8fb4",
-  export: "#cfe04a",
+  prompt: "#f7f7f7",
+  note: "#a3a3a3",
+  image: "#ff7a1f",
+  video: "#5aa9ff",
+  audio: "#b5d5ff",
+  export: "#f7f7f7",
 }
 
 export const KIND_LABEL: Record<NodeKind, string> = {

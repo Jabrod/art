@@ -5,7 +5,6 @@
  * and toasts. Each page owns its own data beyond that.
  */
 import { create } from "zustand"
-import type { Room } from "@/lib/kinds"
 import { store, type Chat, type Credits, type Me, type Models } from "@/lib/store"
 
 export const BASE = "/studio"
@@ -16,6 +15,8 @@ export interface Toast {
   id: number
   text: string
   tone: "info" | "error" | "ok"
+  /** on its way out */
+  leaving?: true
 }
 
 interface AppState {
@@ -45,9 +46,6 @@ interface AppState {
   /** the sidebar as a drawer, on phones */
   drawer: boolean
   setDrawer(open: boolean): void
-  /** the kind the chat's composer is on, which lights the room (null: the page decides) */
-  room: Room | null
-  setRoom(room: Room | null): void
 }
 
 let toastId = 0
@@ -99,12 +97,13 @@ export const useApp = create<AppState>((set, get) => ({
     set({ toasts: [...get().toasts.slice(-3), { id, text, tone }] })
     setTimeout(() => get().dismiss(id), tone === "error" ? 7000 : 3800)
   },
-  dismiss: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
+  dismiss: (id) => {
+    set({ toasts: get().toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) })
+    setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), 170)
+  },
   setSidebar: (open) => set({ sidebarOpen: open }),
   drawer: false,
   setDrawer: (drawer) => set({ drawer }),
-  room: null,
-  setRoom: (room) => set({ room }),
 }))
 
 /** Credits a generation would cost, for buttons ("Generate · 2 credits"). */
