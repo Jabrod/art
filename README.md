@@ -35,7 +35,7 @@ set `NEXT_PUBLIC_ART_API` (`lib/store/types.ts` describes the interface).
 
 - **Same address as art.jabrod.com:** it's a Next.js app with `basePath: "/studio"` (a multi-zone). jabrod.com's app
   rewrites `art.jabrod.com/studio/**` to it.
-- **`app/globals.css`:** the design system. Black surfaces, white type, orange for the action, blue for what's selected
+- **`app/globals.css`:** the design system. The look of jabrod.com/art: deep blue-black surfaces, white type, orange for the action, blue for what's selected
   or focused. All movement is here too, and stops under reduced motion.
 - **`lib/motion.ts`:** closing animations, layout changes that move from one state to the next (view transitions), and
   the even writing-out of replies.
@@ -45,7 +45,7 @@ set `NEXT_PUBLIC_ART_API` (`lib/store/types.ts` describes the interface).
   this browser; the files are in the Library.
 - **`lib/artifacts.ts`:** finds artifacts in a reply and builds their previews. Previews run in a sandboxed frame with no
   access to the studio. React and Python previews load their libraries from esm.sh and jsDelivr.
-- **`lib/artwork.ts`:** the pictures behind the home screen, each made by an AI model, with its real prompt.
+- **`lib/artwork.ts`:** the scenes behind the home, studio and sign-in screens, one set for each kind of work: AI pictures with their real prompts, a cut of the JBD film, and the wave of a Studio voice.
 - **`lib/board.ts`, `lib/useBoard.ts`:** the board document, how prompts flow along wires, undo and autosave. A save
   conflict reloads the latest version.
 - **`lib/store/`:** the backend interface, with `remote` (Jabrod) and `local` (IndexedDB) versions.

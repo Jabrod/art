@@ -1,7 +1,8 @@
 "use client"
 
-import { Check, Info, TriangleAlert, X } from "lucide-react"
+import { Check, Info, TriangleAlert } from "lucide-react"
 import { useApp } from "@/lib/app-state"
+import { Close } from "@/components/ui/Close"
 
 const ICON = { ok: Check, info: Info, error: TriangleAlert }
 
@@ -16,9 +17,7 @@ export function Toasts() {
           <div key={t.id} data-leaving={t.leaving} className="toast pointer-events-auto flex items-start gap-3 rounded-2xl border border-[var(--line-strong)] bg-paper-3 px-4 py-3 text-sm leading-6 text-ink shadow-[var(--lift-high)]">
             <Icon className={`mt-1 size-4 shrink-0 ${t.tone === "error" ? "text-act" : "text-blue"}`} aria-hidden />
             <p className="flex-1">{t.text}</p>
-            <button onClick={() => dismiss(t.id)} className="icon-btn -mr-1 !size-6" aria-label="Dismiss">
-              <X className="size-3.5" />
-            </button>
+            <Close small label="Dismiss" className="-mr-1.5" onClick={() => dismiss(t.id)} />
           </div>
         )
       })}

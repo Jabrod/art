@@ -9,12 +9,13 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { FolderOpen, Loader2, Save, X } from "lucide-react"
+import { FolderOpen, Loader2, Save } from "lucide-react"
 import { BASE, useApp } from "@/lib/app-state"
 import { usePresence } from "@/lib/motion"
 import { probeFile } from "@/lib/media"
 import { store, type LibraryAsset } from "@/lib/store"
 import { KindArt } from "@/components/ui/KindArt"
+import { Close } from "@/components/ui/Close"
 
 interface FilmCraft {
   importUrl(url: string, name?: string): Promise<unknown>
@@ -156,9 +157,7 @@ export function EditorPage() {
           <div className="sheet w-full max-w-lg rounded-2xl border border-[var(--line-strong)] bg-paper-2 p-5 shadow-[var(--lift-high)]" role="dialog" aria-modal="true">
             <div className="flex items-center justify-between">
               <p className="text-[15px] font-medium text-ink">{dialog.shown.picker ? "Open from your Library" : "Save an export to your Library"}</p>
-              <button className="icon-btn" aria-label="Close" onClick={() => (setPicker(null), setExports(null))}>
-                <X className="size-4" />
-              </button>
+              <Close onClick={() => (setPicker(null), setExports(null))} />
             </div>
             <div className="mt-3 max-h-[50vh] overflow-y-auto scroll-thin">
               {dialog.shown.picker?.length === 0 && <p className="py-6 text-center text-[13px] text-[var(--faint)]">Nothing in your Library yet.</p>}

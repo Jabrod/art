@@ -6,19 +6,19 @@
  * lib/making.ts. What the assistant builds (pages, apps, drawings, programs) opens beside the chat.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AppWindow, Clapperboard, FileText, Image as ImageIcon, LayoutTemplate, Plus, SquareTerminal } from "lucide-react"
-import { BASE, pub, useApp } from "@/lib/app-state"
+import { Clapperboard, Image as ImageIcon, Plus } from "lucide-react"
+import { BASE, useApp } from "@/lib/app-state"
 import { artifactsIn, type Artifact } from "@/lib/artifacts"
-import { ARTWORK } from "@/lib/artwork"
 import type { AssetRef } from "@/lib/board"
 import { firstAssets, assetsKey, keepChat, keptChat, loadChat, useKept } from "@/lib/kept"
 import { KIND, type StudioKind } from "@/lib/kinds"
-import { pickChat, pickImage, pickVideo, pickVoice, useMaker } from "@/lib/maker"
+import { pickChat, pickImage, pickVideo, pickVoice, useMaker, videoModelChange } from "@/lib/maker"
 import { make, retry, useMaking, type Making } from "@/lib/making"
 import { morph, usePresence, writer } from "@/lib/motion"
 import { ArtError, store, type ChatMessage, type LibraryAsset } from "@/lib/store"
 import { BoardPicker } from "@/components/ui/BoardPicker"
 import { Lightbox, MediaCard, type CardAsset } from "@/components/studio/MediaCard"
+import { Suggestions } from "./Suggestions"
 import { Stage } from "@/components/studio/Stage"
 import { ArtifactPanel } from "./ArtifactPanel"
 import { buildRequest, Composer } from "./Composer"
@@ -27,13 +27,6 @@ import { MediaTurn } from "./MediaTurn"
 import { ModelWall } from "./ModelWall"
 
 const MODEL_KEY = "jabrod-art:chat-model"
-
-const STARTERS = [
-  { icon: AppWindow, label: "Build an app", text: "Build an app that " },
-  { icon: LayoutTemplate, label: "Design a page", text: "Design a web page for " },
-  { icon: SquareTerminal, label: "Write code", text: "Write a program that " },
-  { icon: FileText, label: "Write a document", text: "Write a document about " },
-]
 
 const editsKey = (chatId: string) => `jabrod-art:edits:${chatId}`
 const NONE: Making[] = []
@@ -337,7 +330,8 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   )
   const lastId = messages[messages.length - 1]?.id
 
-  const useAsImage = useCallback((p: string) => compose("image", p), [compose])
+  // chat has a picture behind it; its prompt makes a picture
+  const useCaption = useCallback((p: string) => compose(kind === "chat" ? "image" : kind, p), [compose, kind])
   const picked = useMemo(() => ({ chat: model, image: pickImage(models, settings)?.model.id, video: pickVideo(models, settings)?.model.id, audio: pickVoice(models, settings)?.model.id }), [model, models, settings])
   const pickFromWall = useCallback(
     (k: StudioKind, id: string) => {
@@ -346,11 +340,11 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         try {
           localStorage.setItem(MODEL_KEY, id)
         } catch {}
-      } else setMaker(k === "image" ? { imageModel: id } : k === "video" ? { videoModel: id } : { voiceModel: id })
+      } else setMaker(k === "image" ? { imageModel: id } : k === "video" ? videoModelChange(models, useMaker.getState().s, id, useApp.getState().me?.credits?.left) : { voiceModel: id })
       setKind(k)
       inputRef.current?.focus()
     },
-    [setMaker],
+    [setMaker, models],
   )
   const panel = usePresence(compact ? openArtifact : null)
   const openId = compact ? panel.shown : openArtifact
@@ -375,32 +369,13 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   if (empty && !compact)
     return (
       <div className="relative h-full overflow-y-auto overflow-x-hidden scroll-thin" data-kind={kind}>
-        <Stage onUse={useAsImage} className="h-[min(74vh,720px)]" />
+        <Stage kind={kind} onUse={useCaption} className="h-[min(74vh,720px)]" />
         <div className="pointer-events-none relative mx-auto max-w-4xl px-4 pb-20 pt-[clamp(140px,30vh,320px)] sm:px-6 [&>*]:pointer-events-auto">
           <h1 key={kind} className="rise font-display pb-7 text-5xl sm:text-7xl">
             {KIND[kind].title}
           </h1>
           {composer}
-          {kind === "chat" && (
-            <div className="rise mt-4 flex min-h-9 flex-wrap gap-2">
-              {STARTERS.map((s) => (
-                <button key={s.label} className="btn-ghost" onClick={() => compose("chat", s.text)}>
-                  <s.icon className="size-4" /> {s.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {(kind === "image" || kind === "video") && (
-            <div className="rise mt-4 flex gap-2">
-              {ARTWORK.map((a) => (
-                <button key={a.src} type="button" onClick={() => compose(kind, a.prompt)} aria-label={`Use this prompt: ${a.prompt}`} title={a.prompt} className="h-9 w-16 overflow-hidden rounded-lg transition-transform hover:scale-105 active:scale-95">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={pub(a.src)} alt="" className="h-full w-full object-cover" />
-                </button>
-              ))}
-            </div>
-          )}
-          {kind === "audio" && <div className="mt-4 h-9" />}
+          <Suggestions kind={kind} onPick={compose} />
           <Recent />
           {models && models.chat.length > 0 && (
             <ModelWall

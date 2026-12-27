@@ -3,14 +3,16 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
-import { AudioLines, Clapperboard, Image as ImageIcon, Library, LayoutGrid, LogOut, Plus, Scissors, PanelLeftClose, PanelLeftOpen, Search, Trash2, X } from "lucide-react"
-import { pub, useApp } from "@/lib/app-state"
+import { AudioLines, Clapperboard, Image as ImageIcon, Library, LayoutGrid, LogOut, Plus, Scissors, PanelLeftClose, PanelLeftOpen, Search, Trash2 } from "lucide-react"
+import { useApp } from "@/lib/app-state"
 import { InstallButton } from "./InstallButton"
 import { store } from "@/lib/store"
 import { dropChat, loadChat } from "@/lib/kept"
 import { morph, usePresence } from "@/lib/motion"
 import { isPaid } from "@/lib/maker"
 import { useMaking } from "@/lib/making"
+import { Logo } from "@/components/ui/Logo"
+import { Close } from "@/components/ui/Close"
 
 const NAV: { href: string; label: string; icon: typeof ImageIcon }[] = [
   { href: "/image", label: "Images", icon: ImageIcon },
@@ -113,25 +115,27 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
   return (
     <aside className={`flex shrink-0 flex-col bg-paper-2 ${className}`}>
       <div className="flex items-center justify-between px-4 pb-2 pt-4">
-        <Link href="/" className="flex items-center gap-1.5" aria-label="Jabrod Art Studio">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={pub("/brand/jabrod-mark.png")} alt="" className="h-6 w-auto" />
-          <span className="text-[17px] font-medium lowercase tracking-[-0.03em] text-ink">jabrod</span>
-          <span className="text-[17px] font-medium lowercase tracking-[-0.03em] text-act">art</span>
+        <Link href="/" aria-label="Jabrod Art Studio">
+          <Logo />
         </Link>
         <div className="flex items-center">
           <button onClick={() => setSearching((s) => !s)} className="icon-btn" aria-label="Search chats" title="Search chats" aria-expanded={searching}>
             <Search className="size-4" />
           </button>
-          <button onClick={onClose} className="icon-btn" aria-label="Close sidebar" title="Close sidebar">
-            {drawer ? <X className="size-4" /> : <PanelLeftClose className="size-4" />}
-          </button>
+          {drawer ? (
+            <Close small label="Close sidebar" className="ml-1.5" onClick={onClose} />
+          ) : (
+            <button onClick={onClose} className="icon-btn" aria-label="Close sidebar" title="Close sidebar">
+              <PanelLeftClose className="size-4" />
+            </button>
+          )}
         </div>
       </div>
 
       {searching && (
-        <div className="rise px-3 pb-2">
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats" aria-label="Search chats" className="field h-9 w-full text-sm" />
+        <div className="rise relative px-3 pb-2">
+          {q && <Close small label="Clear search" className="!absolute right-4 top-1" onClick={() => setQ("")} />}
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats" aria-label="Search chats" className="field h-9 w-full pr-9 text-sm" />
         </div>
       )}
 

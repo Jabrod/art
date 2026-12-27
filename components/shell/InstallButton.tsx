@@ -1,9 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { Download, Share, SquarePlus, X } from "lucide-react"
+import { Download, Share, SquarePlus } from "lucide-react"
 import { usePresence } from "@/lib/motion"
 import { installNow, useInstall } from "@/lib/install"
+import { Close } from "@/components/ui/Close"
 
 /** "Install Art Studio": the browser's install dialog, or Add to Home Screen steps on iOS. Hidden once installed. */
 export function InstallButton({ className = "btn-ghost" }: { className?: string }) {
@@ -26,9 +27,7 @@ export function InstallButton({ className = "btn-ghost" }: { className?: string 
           <div role="dialog" aria-modal="true" aria-labelledby="ios-install" className="sheet w-full max-w-sm rounded-2xl border border-[var(--line-strong)] bg-paper-2 p-5 shadow-[var(--lift-high)]">
             <div className="flex items-center justify-between">
               <p id="ios-install" className="text-[15px] font-medium text-ink">Install Art Studio</p>
-              <button className="icon-btn" aria-label="Close" onClick={() => setSteps(false)}>
-                <X className="size-4" />
-              </button>
+              <Close onClick={() => setSteps(false)} />
             </div>
             <ol className="mt-4 space-y-3 text-[14px] leading-6 text-ink/85">
               <li className="flex gap-3">

@@ -14,6 +14,7 @@ import { KIND } from "@/lib/kinds"
 import { ArtError, store, type LibraryAsset } from "@/lib/store"
 import { buildRequest, Composer } from "@/components/chat/Composer"
 import { Empty } from "@/components/ui/KindArt"
+import { Stage } from "./Stage"
 import { Lightbox, MediaCard, type CardAsset } from "./MediaCard"
 
 const JOBS_KEY = "jabrod-art:video-jobs"
@@ -137,8 +138,9 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
   const ratioOf = (a: string) => a.replace(":", " / ")
 
   return (
-    <div className="h-full overflow-y-auto scroll-thin">
-      <div className="mx-auto max-w-6xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14">
+    <div className="relative h-full overflow-y-auto overflow-x-hidden scroll-thin" data-kind={kind}>
+      <Stage kind={kind} plain className="h-[min(64vh,560px)]" />
+      <div className="relative mx-auto max-w-6xl px-4 pb-20 pt-[clamp(96px,20vh,200px)] sm:px-6">
         <div className="mx-auto max-w-3xl">
           <h1 className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>
           <Composer kind={kind} value={prompt} onChange={setPrompt} onSubmit={generate} busy={busy} inputRef={inputRef} />

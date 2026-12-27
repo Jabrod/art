@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Viewport } from "@xyflow/react"
-import { ArrowLeft, AudioLines, Check, Clapperboard, CloudOff, FileDown, Image as ImageIcon, Loader2, MessageSquare, NotebookPen, Redo2, Sparkles, Undo2, Upload, X } from "lucide-react"
+import { ArrowLeft, AudioLines, Check, Clapperboard, CloudOff, FileDown, Image as ImageIcon, Loader2, MessageSquare, NotebookPen, Redo2, Sparkles, Undo2, Upload } from "lucide-react"
 import { FRAME, type AssetRef, type NodeKind } from "@/lib/board"
 import { useApp } from "@/lib/app-state"
 import { addFiles, pollVideos } from "@/lib/generate"
@@ -15,6 +15,7 @@ import { morph } from "@/lib/motion"
 import { KindArt } from "@/components/ui/KindArt"
 import { Inspector } from "./Inspector"
 import { nodeTypes } from "./nodes"
+import { Close } from "@/components/ui/Close"
 
 const PALETTE: { kind: NodeKind; label: string; key: string; icon: typeof ImageIcon }[] = [
   { kind: "prompt", label: "Prompt", key: "P", icon: Sparkles },
@@ -332,9 +333,7 @@ function Board({ boardId }: { boardId: string }) {
                   New
                 </button>
               )}
-              <button className="icon-btn" onClick={() => morph(() => setChatOpen(false))} aria-label="Close chat">
-                <X className="size-4" />
-              </button>
+              <Close small label="Close chat" onClick={() => morph(() => setChatOpen(false))} />
             </div>
           </div>
           <div className="min-h-0 flex-1">

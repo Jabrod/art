@@ -2,12 +2,13 @@
 
 /** The space beside a chat where what the assistant built runs, and can be read, edited and saved. */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Check, Copy, Download, Loader2, Maximize2, Minimize2, RotateCw, Undo2, Wrench, X } from "lucide-react"
+import { Check, Copy, Download, Loader2, Maximize2, Minimize2, RotateCw, Undo2, Wrench } from "lucide-react"
 import { fileName, previewOf, type Artifact, type Part } from "@/lib/artifacts"
 import { morph, usePresence } from "@/lib/motion"
 import { Segmented } from "@/components/ui/Segmented"
 import { Select } from "@/components/ui/Select"
 import { Markdown } from "./Markdown"
+import { Close } from "@/components/ui/Close"
 
 interface Props {
   artifacts: Artifact[]
@@ -112,9 +113,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
             {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
           </button>
         )}
-        <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close">
-          <X className="size-4" />
-        </button>
+        <Close small className="ml-1.5" onClick={onClose} />
       </div>
       {showing === "preview" ? (
         <Preview key={`${a.id}-${run}`} artifact={a} code={code} parts={parts} onFix={onFix} />

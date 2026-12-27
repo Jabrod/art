@@ -3,13 +3,14 @@
 import { useEffect } from "react"
 import Link from "next/link"
 import { Menu, Plus } from "lucide-react"
-import { useApp, pub } from "@/lib/app-state"
+import { useApp } from "@/lib/app-state"
 import { startInstall } from "@/lib/install"
 import { assetsKey, keep } from "@/lib/kept"
 import { KIND, STUDIO_KINDS } from "@/lib/kinds"
 import { pollMaking } from "@/lib/making"
 import { store } from "@/lib/store"
 import { Stage } from "@/components/studio/Stage"
+import { Logo, Painted } from "@/components/ui/Logo"
 import { InstallButton } from "./InstallButton"
 import { PlansDialog } from "./PlansDialog"
 import { Sidebar } from "./Sidebar"
@@ -73,10 +74,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <button className="icon-btn !size-10" onClick={() => setDrawer(true)} aria-label="Menu">
           <Menu className="size-5" />
         </button>
-        <Link href="/" onClick={newChat} className="flex items-center gap-1.5 text-[17px] font-medium lowercase tracking-[-0.03em]" aria-label="Jabrod Art Studio">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={pub("/brand/jabrod-mark.png")} alt="" className="h-6 w-auto" />
-          jabrod <span className="text-act">art</span>
+        <Link href="/" onClick={newChat} className="px-1" aria-label="Jabrod Art Studio">
+          <Logo />
         </Link>
         <Link href="/" onClick={newChat} className="ml-auto grid size-10 place-items-center rounded-full bg-ink text-on transition-transform active:scale-90" aria-label="New chat">
           <Plus className="size-5" />
@@ -92,8 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 function Loading() {
   return (
     <div className="grid h-dvh place-items-center bg-paper" aria-busy="true">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={pub("/brand/jabrod-mark.png")} alt="" className="h-8 w-auto animate-pulse opacity-70 motion-reduce:animate-none" />
+      <Painted className="h-14 animate-pulse motion-reduce:animate-none" />
     </div>
   )
 }
@@ -123,11 +121,7 @@ function SignIn({ href }: { href: string }) {
           ))}
         </h1>
         <div className="lg:w-80">
-          <div className="flex items-center gap-2 text-2xl font-medium lowercase tracking-[-0.03em]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={pub("/brand/jabrod-mark.png")} alt="" className="h-8 w-auto" />
-            jabrod <span className="text-act">art studio</span>
-          </div>
+          <Logo large />
           <a href={href} className="btn-primary mt-5 !h-12 w-full !text-[16px]">
             Sign in to Jabrod
           </a>

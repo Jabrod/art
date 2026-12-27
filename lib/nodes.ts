@@ -8,7 +8,7 @@ export const FOOTER = 46
 export const KIND_COLOR: Record<NodeKind, string> = {
   prompt: "#f7f7f7",
   note: "#a3a3a3",
-  image: "#ff7a1f",
+  image: "#ff6a3d",
   video: "#5aa9ff",
   audio: "#b5d5ff",
   export: "#f7f7f7",

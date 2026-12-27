@@ -6,10 +6,11 @@
  * What Free includes follows the server: an account on Free that /api/art/me says has video shows it.
  */
 import { useEffect, useRef } from "react"
-import { Check, X } from "lucide-react"
+import { Check } from "lucide-react"
 import { useApp } from "@/lib/app-state"
 import { isPaid } from "@/lib/maker"
 import { usePresence } from "@/lib/motion"
+import { Close } from "@/components/ui/Close"
 
 const PRICING = "https://jabrod.com/pricing"
 /** `freeVideo`: Free accounts have AI video at the moment. Known only from a Free account's own answer. */
@@ -42,9 +43,7 @@ export function PlansDialog() {
   return (
     <div data-leaving={leaving} className="fade fixed inset-0 z-[95] grid place-items-center overflow-y-auto bg-black/65 p-4" onMouseDown={(e) => e.target === e.currentTarget && closePlans()}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="plans-title" className="sheet relative w-full max-w-3xl rounded-[28px] border border-[var(--line-strong)] bg-paper-2 p-6 shadow-[var(--lift)] sm:p-8">
-        <button onClick={closePlans} className="icon-btn absolute right-4 top-4" aria-label="Close plans">
-          <X className="size-4" />
-        </button>
+        <Close label="Close plans" className="!absolute right-4 top-4" onClick={closePlans} />
         <h2 id="plans-title" className="font-display pr-10 text-3xl sm:text-5xl">One plan for every Jabrod tool</h2>
         {shown.reason && <p className="mt-4 max-w-xl text-[16px] leading-7 text-ink/85">{shown.reason}</p>}
 

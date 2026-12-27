@@ -1,13 +1,14 @@
 "use client"
 
 import { memo, useEffect, useState } from "react"
-import { Download, RotateCcw, Scissors, X } from "lucide-react"
+import { Download, RotateCcw, Scissors } from "lucide-react"
 import { editorHref } from "@/lib/editor"
 import type { AssetRef } from "@/lib/board"
 import { usePresence } from "@/lib/motion"
 import { downloadAsset, useAssetUrl } from "@/lib/media"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
 import { BoardPicker } from "@/components/ui/BoardPicker"
+import { Close } from "@/components/ui/Close"
 
 export interface CardAsset extends AssetRef {
   prompt?: string
@@ -82,9 +83,7 @@ export function Lightbox({ asset, onClose }: { asset: CardAsset | null; onClose:
   if (!shown) return null
   return (
     <div data-leaving={leaving} className="fade fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 bg-black/90 p-4 sm:p-8" onClick={onClose} role="dialog" aria-modal="true" aria-label="Image">
-      <button autoFocus className={`${ACTION} !fixed right-4 top-4 !size-10`} aria-label="Close" onClick={onClose}>
-        <X className="size-5" />
-      </button>
+      <Close autoFocus className="!fixed right-4 top-4" onClick={onClose} />
       {url && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt={shown.prompt ?? ""} className="sheet min-h-0 max-w-full rounded-2xl object-contain" />

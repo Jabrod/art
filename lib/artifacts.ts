@@ -222,7 +222,7 @@ export async function reactPreview(source: string) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${REPORT}${importMap(packages)}<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script><style>body{margin:0;background:#fff;color:#111;font-family:system-ui,sans-serif}</style></head><body><div id="root"></div><script type="module">${safe(main.code + mount)}</script></body></html>`
 }
 
-const TERMINAL = `<meta charset="utf-8"><style>body{margin:0;padding:16px;background:#0a0a0a;color:#f7f7f7;font:13px/1.6 ui-monospace,monospace}#out{white-space:pre-wrap;word-break:break-word}.err{color:#ff9a55}</style>${REPORT}`
+const TERMINAL = `<meta charset="utf-8"><style>body{margin:0;padding:16px;background:#070b14;color:#f7f7f7;font:13px/1.6 ui-monospace,monospace}#out{white-space:pre-wrap;word-break:break-word}.err{color:#ff9a55}</style>${REPORT}`
 const PRINT = `const out=document.getElementById("out");const print=(t,err)=>{const d=document.createElement("div");d.textContent=t;if(err)d.className="err";out.append(d)};`
 
 export async function scriptPreview(source: string) {
