@@ -69,9 +69,11 @@ interface Props {
   onAddPrompt?: (prompt: string) => void
   onAddAssets?: (assets: AssetRef[], prompt: string) => void
   onChatCreated?: (id: string) => void
+  /** Called with a new chat's id just before the address becomes its own. */
+  onStart?: (id: string) => void
 }
 
-export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onAddAssets, onChatCreated }: Props) {
+export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onAddAssets, onChatCreated, onStart }: Props) {
   const models = useApp((s) => s.models)
   const { upsertChat, toast, loadMe } = useApp.getState()
   const opened = useState(() => new Date().toISOString())[0]
@@ -81,6 +83,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const messagesRef = useRef(messages)
   messagesRef.current = messages
   const [loading, setLoading] = useState(Boolean(initialId && !before))
+  /** why this chat didn't open */
+  const [lost, setLost] = useState<string>()
+  const [tries, setTries] = useState(0)
   const [input, setInput] = useState("")
   const [kind, setKind] = useState<StudioKind>("chat")
   const [starting, setStarting] = useState(false)
@@ -103,7 +108,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const [bar, setBar] = useState<HTMLElement | null>(null)
   const [edits, setEdits] = useState<Record<string, string>>({})
   const made = useMaking((s) => (chatId ? s.chats[chatId] : undefined)) ?? NONE
-  const { scroll, body, room, below, onScroll, hold, toEnd } = useReading(compact || loading || messages.length + made.length > 0, [messages, made])
+  const { scroll, body, room, below, onScroll, hold, toEnd } = useReading(compact || loading || Boolean(lost) || messages.length + made.length > 0, [messages, made])
   const settings = useMaker((s) => s.s)
   const setMaker = useMaker((s) => s.set)
   const abortRef = useRef<AbortController | null>(null)
@@ -170,6 +175,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     let live = true
     const cached = keptChat(initialId)
     setLoading(!cached)
+    setLost(undefined)
     if (cached) setMessages(cached.messages)
     useMaking.getState().open(initialId)
     try {
@@ -183,12 +189,18 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         setModel(model)
         toEnd()
       })
-      .catch((e) => live && toast(e instanceof Error ? e.message : "Couldn't open this chat.", "error"))
+      .catch((e) => {
+        if (!live) return
+        const why = e instanceof Error ? e.message : "This chat didn't open."
+        // without it there would be an empty page that looks like a new chat
+        if (cached || busyRef.current) toast(why, "error")
+        else setLost(why.replace(/\s*Try again\.$/, ""))
+      })
       .finally(() => live && setLoading(false))
     return () => {
       live = false
     }
-  }, [initialId, toast, toEnd])
+  }, [initialId, tries, toast, toEnd])
 
   // Coming back to this chat shows it at once.
   useEffect(() => {
@@ -424,10 +436,13 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       setChatId(chat.id)
       upsertChat(chat)
       // Change the address without remounting this view (the reply is streaming into it).
-      if (!compact) window.history.replaceState(null, "", `${BASE}/c/${chat.id}`)
+      if (!compact) {
+        onStart?.(chat.id)
+        window.history.replaceState(null, "", `${BASE}/c/${chat.id}`)
+      }
       return chat.id
     },
-    [chatId, model, boardId, compact, upsertChat],
+    [chatId, model, boardId, compact, upsertChat, onStart],
   )
 
   async function makeMedia() {
@@ -658,7 +673,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const again = useCallback((m: Making) => chatId && retry(chatId, m), [chatId])
   const reuse = useCallback((m: Making) => compose(m.kind, m.prompt), [compose])
 
-  const empty = !loading && messages.length === 0 && made.length === 0
+  const empty = !loading && !lost && messages.length === 0 && made.length === 0
   emptyRef.current = empty
 
   // Replies and media in one order.
@@ -829,6 +844,14 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         {!compact && bar && createPortal(toggles(true), bar)}
         <div ref={scroll} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto scroll-thin">
           <div ref={body} className={`mx-auto w-full ${compact ? "px-4 py-4" : "max-w-3xl px-4 py-8 sm:px-6"}`}>
+            {lost && !messages.length && (
+              <div role="alert" className="grid justify-items-center gap-4 py-24 text-center">
+                <p className="text-[15px] text-ink">{lost}</p>
+                <button type="button" className="btn-ghost" onClick={() => setTries((n) => n + 1)}>
+                  <RefreshCw className="size-4" /> Try again
+                </button>
+              </div>
+            )}
             {loading && (
               <div role="status" aria-label="Opening the chat">
                 <div className="skeleton ml-auto h-11 w-1/2 rounded-3xl" />

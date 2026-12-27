@@ -99,6 +99,7 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
   /** what the server found, by words inside messages too */
   const [found, setFound] = useState<{ q: string; chats: Chat[] } | null>(null)
   const words = searching ? q.trim() : ""
+  const router = useRouter()
 
   useEffect(() => {
     if (words.length < 2) return
@@ -167,6 +168,11 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
+              // Enter opens the first chat found
+              if (e.key === "Enter" && !e.nativeEvent.isComposing && words && groups[0]) {
+                router.push(`/c/${groups[0].items[0].id}`)
+                setDrawer(false)
+              }
               if (e.key !== "Escape") return
               e.stopPropagation()
               if (q) setQ("")
@@ -188,20 +194,22 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
           <Plus className="size-[18px]" /> New chat
         </Link>
       </div>
-      <nav className="relative mx-3 space-y-0.5" aria-label="Studio">
-        {/* slides to the page you're on; rows are 40px, 2px apart */}
-        <span aria-hidden className="absolute inset-x-0 top-0 h-10 rounded-xl bg-ink/[0.1] transition-[transform,opacity] duration-300" style={{ transform: `translateY(${Math.max(0, at) * 42}px)`, opacity: at < 0 ? 0 : 1 }} />
-        {NAV.map((n) => {
-          const on = isAt(pathname, n.href)
-          return (
-            <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} className={`nav-item ${on ? "font-medium !text-ink" : ""}`}>
-              <n.icon className="size-[18px]" /> {n.label}
-            </Link>
-          )
-        })}
-      </nav>
-
-      <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-3 pb-3 scroll-thin" aria-busy={words.length > 1 && found?.q !== words}>
+      {/* The pages scroll away with the chats, so on a short screen the chats still get the room. */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 scroll-thin" aria-busy={words.length > 1 && found?.q !== words}>
+        {!words && (
+          <nav className="relative mb-4 space-y-0.5" aria-label="Studio">
+            {/* slides to the page you're on; rows are 40px, 2px apart */}
+            <span aria-hidden className="absolute inset-x-0 top-0 h-10 rounded-xl bg-ink/[0.1] transition-[transform,opacity] duration-300" style={{ transform: `translateY(${Math.max(0, at) * 42}px)`, opacity: at < 0 ? 0 : 1 }} />
+            {NAV.map((n) => {
+              const on = isAt(pathname, n.href)
+              return (
+                <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} className={`nav-item ${on ? "font-medium !text-ink" : ""}`}>
+                  <n.icon className="size-[18px]" /> {n.label}
+                </Link>
+              )
+            })}
+          </nav>
+        )}
         {words && groups.length === 0 && (words.length < 2 || found?.q === words) && <p className="px-3 pt-2 text-[13.5px] text-[var(--muted)]" role="status">No chats found</p>}
         {groups.map((g) => (
           <div key={g.label} className="mb-3">
@@ -217,18 +225,19 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
         {credits && store.mode === "remote" && (
           <button onClick={() => openPlans()} className="block w-full rounded-2xl bg-paper-3 p-3 text-left transition-colors hover:bg-ink/[0.14]">
             <span className="flex items-baseline justify-between gap-2 text-[13px]">
-              <span className="font-medium text-ink">{credits.plan ?? (paid ? "Paid" : "Free")}</span>
-              <span className="text-[var(--muted)]">{credits.left} credits left</span>
+              <span className="min-w-0 truncate text-[var(--muted)]"><span className="mr-1.5 font-medium text-ink">{credits.plan ?? (paid ? "Paid" : "Free")}</span> {credits.left} credits left</span>
+              <span className="shrink-0 font-medium text-act">{paid ? "Your plan" : "See plans"}</span>
             </span>
-            <span className="mt-2.5 block h-2 overflow-hidden rounded-full bg-ink/15">
+            <span className="mt-2.5 block h-1.5 overflow-hidden rounded-full bg-ink/15">
               <span className="block h-full rounded-full bg-act transition-transform duration-700" style={{ transform: `translateX(${left - 100}%)` }} />
             </span>
-            <span className="mt-2.5 block text-[13px] font-medium text-act">{paid ? "Your plan" : "See plans"}</span>
           </button>
         )}
         {store.mode === "local" && <p className="rounded-2xl bg-paper-3 p-3 text-[12.5px] leading-5 text-[var(--muted)]">Local mode. AI needs art.jabrod.com.</p>}
-        <InstallButton className="btn-ghost mt-3 !h-9 w-full" />
-        <div className="mt-2"><UserMenu /></div>
+        <div className="mt-2 flex items-center gap-1">
+          <div className="min-w-0 flex-1"><UserMenu /></div>
+          <InstallButton small className="icon-btn shrink-0" />
+        </div>
       </div>
     </aside>
   )
