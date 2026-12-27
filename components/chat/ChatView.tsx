@@ -14,6 +14,7 @@ import { filesIn } from "@/lib/project"
 import type { AssetRef } from "@/lib/board"
 import { addressOf, pageOf, useBrowser } from "@/lib/browse"
 import { firstAssets, assetsKey, keepChat, keptChat, loadChat, useKept } from "@/lib/kept"
+import { beginWriting, endWriting, followWriting, tellWriting, writingIn } from "@/lib/writing"
 import { KIND, type StudioKind } from "@/lib/kinds"
 import { CHAT_MODEL_KEY, pickChat, pickImage, pickVideo, pickVoice, useMaker, videoModelChange } from "@/lib/maker"
 import { make, retry, useMaking, type Making } from "@/lib/making"
@@ -184,7 +185,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     loadChat(initialId)
       .then(({ model, messages }) => {
         // a message sent while this loaded is newer than what came back
-        if (!live || busyRef.current) return
+        if (!live || busyRef.current || writingIn(initialId)) return
         setMessages(messages)
         setModel(model)
         toEnd()
@@ -201,6 +202,29 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       live = false
     }
   }, [initialId, tries, toast, toEnd])
+
+  // A reply that was being written when this chat was left is still being written.
+  useEffect(() => {
+    if (!initialId) return
+    let first = true
+    return followWriting(initialId, {
+      now: (messages) => {
+        if (busyRef.current) return
+        setMessages(messages)
+        setStreaming(true)
+        setLoading(false)
+        setLost(undefined)
+        if (first) toEnd()
+        first = false
+      },
+      end: (messages) => {
+        if (busyRef.current) return
+        setMessages(messages)
+        setStreaming(false)
+        first = true
+      },
+    })
+  }, [initialId, toEnd])
 
   // Coming back to this chat shows it at once.
   useEffect(() => {
@@ -494,13 +518,20 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", content: text, files: going, skills: instead ? instead.skills : extra.skills?.map((s) => s.name), search: extra.search, createdAt: now }
       const replyId = `a-${Date.now()}`
       busyRef.current = true
+      // the chat as this reply is written, here and for whoever opens the chat again meanwhile
+      let all = messagesRef.current
+      const put = (f: (m: ChatMessage[]) => ChatMessage[]) => {
+        all = f(all)
+        setMessages(f)
+        if (id) tellWriting(id, all)
+      }
       const start = () => {
-        setMessages((m) => [...(instead ? m.slice(0, m.findIndex((x) => x.id === instead.id)) : m), ...(on ? [] : [userMsg]), { id: replyId, role: "assistant", content: "", model, createdAt: now }])
+        put((m) => [...(instead ? m.slice(0, m.findIndex((x) => x.id === instead.id)) : m), ...(on ? [] : [userMsg]), { id: replyId, role: "assistant", content: "", model, createdAt: now }])
         setStreaming(true)
       }
       if (emptyRef.current && !compact) morph(start)
       else start()
-      const change = (id: string, f: (m: ChatMessage) => ChatMessage) => setMessages((m) => m.map((x) => (x.id === id ? f(x) : x)))
+      const change = (id: string, f: (m: ChatMessage) => ChatMessage) => put((m) => m.map((x) => (x.id === id ? f(x) : x)))
       const out = writer((content) => change(replyId, (x) => ({ ...x, content })))
       const event = (e: ChatEvent) => {
         // its terminal is beside the chat while it works, unless something else is there or it was put away
@@ -526,6 +557,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         }
         const controller = new AbortController()
         abortRef.current = controller
+        beginWriting(id, all, () => controller.abort())
         const { title, reply } = await store.sendMessage(
           id,
           text,
@@ -554,9 +586,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         out.flush()
         const message = e instanceof ArtError || e instanceof Error ? e.message : "The assistant couldn't answer. Try again."
         // never sent: the chat is as it was
-        if (saved) setMessages((m) => m.filter((x) => !(x.id === replyId && !x.content)))
+        if (saved) put((m) => m.filter((x) => !(x.id === replyId && !x.content)))
         else {
-          setMessages(before)
+          put(() => before)
           toEnd()
         }
         toast(message, "error")
@@ -572,6 +604,10 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
           }
         }
       } finally {
+        if (id) {
+          endWriting(id)
+          if (all.length) keepChat(id, { model, messages: all })
+        }
         abortRef.current = null
         busyRef.current = false
         setStreaming(false)
@@ -581,7 +617,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     [input, extras.attached, take, clear, restore, streaming, chatId, model, boardId, compact, chatModels, ensureChat, upsertChat, onChatCreated, openFile, toast, loadMe, hold, toEnd],
   )
 
-  const stop = () => abortRef.current?.abort()
+  const stop = () => (abortRef.current ? abortRef.current.abort() : chatId && writingIn(chatId)?.stop())
 
   const go = () => send("", undefined, true)
 
