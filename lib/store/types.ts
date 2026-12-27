@@ -99,7 +99,7 @@ export interface ChatOptions {
 }
 
 /** What a chat message can carry besides words. The studio shows a control only for what the API says it takes. */
-export type ChatFeature = "files" | "skills" | "search" | "edit" | "tools" | "apps" | "transcribe" | "browser"
+export type ChatFeature = "files" | "skills" | "search" | "edit" | "tools" | "apps" | "transcribe" | "browser" | "computer" | "memory"
 
 /** The text of a document, or a picture from the Library. */
 export type ChatFile = { kind: "text"; name: string; text?: string; /** only the first part of it */ cut?: boolean } | { kind: "image"; name: string; assetId?: string; url?: string }
@@ -119,13 +119,34 @@ export interface MessageExtras extends ChatOptions {
 /** Something the assistant did on its way to a reply. */
 export interface Step {
   id: string
-  tool: "search" | "read" | "image" | "app"
+  tool: "search" | "read" | "image" | "app" | "run" | "file" | "get" | "remember" | "forget" | "chats"
   /** what it is about: the search, the page, the app's action */
   text: string
   url?: string
   state: "run" | "done" | "failed"
   /** its result in a few words */
   detail?: string
+  /** what was typed in the terminal, or written to a file, and what came back */
+  command?: string
+  out?: string
+}
+
+/** A finished file from the assistant's computer. */
+export interface MadeFile {
+  id: string
+  name: string
+  url: string
+  mime: string
+  size: number
+}
+
+/** What the studio remembers about the person, for every chat. */
+export interface Memory {
+  active: boolean
+  /** in their own words */
+  about: string
+  /** newest first */
+  notes: { id: string; text: string; at: string }[]
 }
 
 export interface PlanPart {
@@ -147,7 +168,7 @@ export interface Ask {
 }
 
 /** What arrives between the words of a reply. */
-export type ChatEvent = { step: Step } | { ask: Ask } | { asset: LibraryAsset } | { plan: PlanPart[] } | { end: EndedBy }
+export type ChatEvent = { step: Step } | { ask: Ask } | { asset: LibraryAsset } | { made: MadeFile } | { plan: PlanPart[] } | { end: EndedBy }
 
 export interface ConnectedApp {
   id: string
@@ -240,6 +261,7 @@ export interface ChatMessage {
   plan?: PlanPart[]
   end?: EndedBy
   assets?: LibraryAsset[]
+  made?: MadeFile[]
   /** the server's id, for a message sent while this chat was open */
   saved?: string
   model?: string | null
@@ -293,4 +315,6 @@ export interface BoardStore {
   /** Connects an app, or gives the address where the person signs in to it. */
   connectApp(app: { name?: string; url: string; key?: string; back: string }): Promise<{ app?: ConnectedApp; signIn?: string }>
   disconnectApp(id: string): Promise<void>
+  memory(): Promise<Memory>
+  changeMemory(change: { active?: boolean; about?: string; forget?: string[] | "all" }): Promise<Memory>
 }

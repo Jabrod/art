@@ -4,11 +4,11 @@
  * The work behind a reply: one line that says what is happening now, which opens to the plan and every step with its
  * result; and the card that asks before something changes in a connected app.
  */
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Check, ChevronRight, Loader2, X } from "lucide-react"
 import type { Ask, PlanPart, Step } from "@/lib/store"
 
-export type LogTool = Step["tool"] | "file" | "run" | "think"
+export type LogTool = Step["tool"] | "think"
 export interface LogStep extends Omit<Step, "tool"> {
   tool: LogTool
   /** opens what the step made */
@@ -22,6 +22,10 @@ const VERB: Record<LogTool, [now: string, done: string]> = {
   app: ["Using", "Used"],
   file: ["Writing", "Wrote"],
   run: ["Running", "Ran"],
+  get: ["Downloading", "Downloaded"],
+  remember: ["Remembering", "Remembered"],
+  forget: ["Forgetting", "Forgot"],
+  chats: ["Looking in your chats for", "Looked in your chats for"],
   think: ["Thinking", "Thought"],
 }
 const verb = (s: LogStep) => (VERB[s.tool] ?? VERB.app)[s.state === "run" ? 0 : 1]
@@ -32,7 +36,49 @@ function Dot({ state }: { state: Step["state"] }) {
   return <Check className="size-3.5 text-blue" />
 }
 
+/** What was typed and what came back, or what was written to a file. */
+function Terminal({ s }: { s: LogStep }) {
+  const box = useRef<HTMLPreElement>(null)
+  // the newest line stays in view while it runs
+  useEffect(() => {
+    if (box.current && s.state === "run") box.current.scrollTop = box.current.scrollHeight
+  }, [s.out, s.state])
+  return (
+    <pre ref={box} tabIndex={0} aria-label={`${verb(s)} ${s.text}`} className="mb-2 ml-7 mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-black p-3 font-mono text-[12.5px] leading-[1.6] text-ink/90 shadow-[inset_0_0_0_1px_var(--line)] scroll-thin">
+      {s.tool === "run" && <span className="select-none text-act">$ </span>}
+      {s.command}
+      {s.out && <span className={`block pt-2 ${s.state === "failed" ? "text-ink/80" : "text-[var(--muted)]"}`}>{s.out}</span>}
+    </pre>
+  )
+}
+
+/** Every command of the chat, one after the other, as in a terminal. */
+export function TerminalView({ steps }: { steps: LogStep[] }) {
+  const box = useRef<HTMLDivElement>(null)
+  const end = steps.at(-1)
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight
+  }, [steps.length, end?.out])
+  return (
+    <div ref={box} tabIndex={0} role="log" aria-label="Terminal" className="min-h-0 flex-1 overflow-auto bg-black p-4 font-mono text-[13px] leading-[1.65] scroll-thin">
+      {steps.length ? (
+        steps.map((s) => (
+          <div key={s.id} className="whitespace-pre-wrap break-words pb-4 text-ink">
+            <span className="select-none text-act">$ </span>
+            {s.command}
+            {s.out && <span className="block text-ink/70">{s.out}</span>}
+            {s.state === "failed" && s.detail && <span className="block text-act">{s.detail}</span>}
+          </div>
+        ))
+      ) : (
+        <p className="text-[var(--muted)]">No commands yet</p>
+      )}
+    </div>
+  )
+}
+
 function Row({ s }: { s: LogStep }) {
+  const [wants, setWants] = useState<boolean | null>(null)
   const inside = (
     <>
       <span className="grid size-4 shrink-0 place-items-center self-center">
@@ -45,6 +91,19 @@ function Row({ s }: { s: LogStep }) {
     </>
   )
   const look = "flex w-full items-baseline gap-2 rounded-lg px-1.5 py-1 text-left text-[13.5px] text-[var(--muted)]"
+  if (s.command) {
+    // a command shows its output while it runs
+    const open = wants ?? (s.tool === "run" && s.state === "run")
+    return (
+      <>
+        <button type="button" aria-expanded={open} onClick={() => setWants(!open)} className={`${look} transition-colors hover:bg-ink/[0.07]`}>
+          {inside}
+          <ChevronRight className={`size-3.5 shrink-0 self-center transition-transform duration-200 ${open ? "rotate-90" : ""}`} />
+        </button>
+        {open && <Terminal s={s} />}
+      </>
+    )
+  }
   if (s.url && !s.open)
     return (
       <a href={s.url} target="_blank" rel="noreferrer noopener" className={`${look} transition-colors hover:bg-ink/[0.07]`}>

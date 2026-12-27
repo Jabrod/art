@@ -11,6 +11,11 @@ export const BASE = "/studio"
 /** A file in the studio's public folder (served under the basePath). */
 export const pub = (path: string) => `${BASE}${path}`
 
+/** Signs out of jabrod.com too: one sign-in for every Jabrod product. */
+export const SIGN_OUT = `/auth/sign-out?next=${BASE}`
+
+export type SettingsPart = "profile" | "studio" | "memory"
+
 export interface Toast {
   id: number
   text: string
@@ -34,6 +39,9 @@ interface AppState {
   plans: { open: boolean; reason?: string }
   openPlans(reason?: string): void
   closePlans(): void
+  /** the part of the settings that is open */
+  settings: SettingsPart | null
+  openSettings(part: SettingsPart | null): void
   loadMe(): Promise<void>
   loadModels(): Promise<void>
   loadChats(): Promise<void>
@@ -65,6 +73,8 @@ export const useApp = create<AppState>((set, get) => ({
   plans: { open: false },
   openPlans: (reason) => set({ plans: { open: true, reason } }),
   closePlans: () => set({ plans: { open: false } }),
+  settings: null,
+  openSettings: (settings) => set({ settings, drawer: false }),
   loadMe: async () => {
     try {
       set({ me: await store.me(), meError: null })

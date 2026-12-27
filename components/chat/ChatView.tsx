@@ -7,7 +7,7 @@
  */
 import { createPortal } from "react-dom"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Clapperboard, FileText, Image as ImageIcon, Pencil, Plus, RefreshCw, Upload } from "lucide-react"
+import { Clapperboard, FileText, Globe, Image as ImageIcon, List, Pencil, Plus, RefreshCw, SquareTerminal, Upload } from "lucide-react"
 import { BASE, useApp } from "@/lib/app-state"
 import { artifactsIn, gather, type Artifact } from "@/lib/artifacts"
 import { filesIn } from "@/lib/project"
@@ -15,10 +15,10 @@ import type { AssetRef } from "@/lib/board"
 import { pageOf, useBrowser } from "@/lib/browse"
 import { firstAssets, assetsKey, keepChat, keptChat, loadChat, useKept } from "@/lib/kept"
 import { KIND, type StudioKind } from "@/lib/kinds"
-import { pickChat, pickImage, pickVideo, pickVoice, useMaker, videoModelChange } from "@/lib/maker"
+import { CHAT_MODEL_KEY, pickChat, pickImage, pickVideo, pickVoice, useMaker, videoModelChange } from "@/lib/maker"
 import { make, retry, useMaking, type Making } from "@/lib/making"
 import { morph, usePresence, writer } from "@/lib/motion"
-import { ArtError, store, type ChatEvent, type ChatMessage, type LibraryAsset } from "@/lib/store"
+import { ArtError, store, type ChatEvent, type ChatMessage, type LibraryAsset, type MadeFile } from "@/lib/store"
 import { BoardPicker } from "@/components/ui/BoardPicker"
 import { Lightbox, MediaCard, type CardAsset } from "@/components/studio/MediaCard"
 import { Stage } from "@/components/studio/Stage"
@@ -26,20 +26,21 @@ import { AppsDialog } from "./AppsDialog"
 import type { Part } from "@/lib/pick"
 import { ArtifactPanel, type RunState } from "./ArtifactPanel"
 import { Overview, type Source } from "./Overview"
-import { Toggles, TOP } from "./PanelBar"
+import { Toggles, TOP, VIEW_ICON, type PanelTab, type View } from "./PanelBar"
 import { EFFORT } from "@/components/ui/ModelPicker"
 import { Sent } from "./Attach"
 import { buildRequest, Composer } from "./Composer"
 import { CopyButton, Markdown } from "./Markdown"
+import { FileCards, fileIcon, lookOf } from "./Files"
 import { MediaTurn } from "./MediaTurn"
 import { ModelWall } from "./ModelWall"
 import { SkillsDialog } from "./SkillsDialog"
 import { Asks, Work, type LogStep } from "./Steps"
 import { useExtras } from "./useExtras"
 
-const MODEL_KEY = "jabrod-art:chat-model"
-
 const OVERVIEW_KEY = "jabrod-art:overview"
+/** the tab with every command of the chat */
+const TERMINAL = "terminal"
 
 const editsKey = (chatId: string) => `jabrod-art:edits:${chatId}`
 const NONE: Making[] = []
@@ -139,7 +140,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     if (chatModels.length === 0 || chatModels.some((m) => m.id === model)) return
     let saved: string | null = null
     try {
-      saved = localStorage.getItem(MODEL_KEY)
+      saved = localStorage.getItem(CHAT_MODEL_KEY)
     } catch {}
     setModel(chatModels.find((m) => m.id === saved)?.id ?? chatModels.find((m) => m.default)?.id ?? chatModels[0].id)
   }, [chatModels, model])
@@ -243,6 +244,12 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     }
     return steps
   }
+  const openFile = useCallback((f: MadeFile) => {
+    const id = `file.${f.id}`
+    setTabbed((all) => (all.includes(id) ? all : [...all, id]))
+    if (panelRef.current || window.innerWidth < 1024 || compact) setOpenArtifact(id)
+    else morph(() => setOpenArtifact(id))
+  }, [compact])
   const openReply = useCallback((id: string) => {
     const show = () => {
       setAsDoc(id)
@@ -254,19 +261,36 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const closeArtifact = useCallback(() => (window.innerWidth < 1024 || compact ? setOpenArtifact(null) : morph(() => setOpenArtifact(null))), [compact])
 
   /** What the panel shows: a page of the browser, or an artifact. One that is gone gives way to the newest. */
+  const given = useMemo(() => messages.flatMap((m) => m.made ?? []), [messages])
+  const madeFile = openArtifact ? given.find((f) => `file.${f.id}` === openArtifact) : undefined
   const webTab = browser.tabs.find((t) => t.id === openArtifact)
-  const shownArtifact = openArtifact && !webTab ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
+  const commands = useMemo(() => messages.flatMap((m) => (m.steps ?? NO_STEPS).filter((s) => s.tool === "run" && s.command)), [messages])
+  const inTerminal = openArtifact === TERMINAL
+  const shownArtifact = openArtifact && !webTab && !madeFile && !inTerminal ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
   if (shownArtifact && !tabbed.includes(shownArtifact.id)) setTabbed([...tabbed, shownArtifact.id])
   const tabs = [
-    ...tabbed.flatMap((id) => artifacts.find((a) => a.id === id) ?? []).map((a) => ({ id: a.id, title: a.title, view: a.view ?? ("script" as const), busy: !a.complete && streaming })),
+    ...tabbed.flatMap((id): PanelTab[] => {
+      if (id === TERMINAL) return [{ id, title: "Terminal", icon: SquareTerminal, busy: commands.at(-1)?.state === "run" }]
+      const a = artifacts.find((x) => x.id === id)
+      const f = given.find((x) => `file.${x.id}` === id)
+      return a ? [{ id, title: a.title, view: a.view ?? "script", busy: !a.complete && streaming }] : f ? [{ id, title: f.name, icon: fileIcon(f.name) }] : []
+    }),
     ...browser.tabs.map((t) => ({ id: t.id, title: pageOf(t)?.title || pageOf(t)?.url.replace(/^https:\/\/|\/$/g, "") || "New tab", busy: t.coming !== undefined })),
   ]
+  const keepOverview = (on: boolean) => {
+    setWantsOverview(on)
+    try {
+      localStorage.setItem(OVERVIEW_KEY, on ? "on" : "off")
+    } catch {}
+  }
   const closeTab = (id: string) => {
     const at = tabs.findIndex((t) => t.id === id)
     const next = tabs[at + 1] ?? tabs[at - 1]
-    const shown = id === (webTab?.id ?? shownArtifact?.id)
+    const shown = id === (madeFile || inTerminal ? openArtifact : (webTab?.id ?? shownArtifact?.id))
     const drop = () => {
       if (shown) setOpenArtifact(next?.id ?? null)
+      // with the last tab gone, the overview takes its place
+      if (shown && !next) keepOverview(true)
       setTabbed((all) => all.filter((x) => x !== id))
       browser.close(id)
     }
@@ -276,10 +300,12 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   // back to where the panel was, or else to the newest thing in it
   const lastTab = useRef<string | null>(null)
   if (openArtifact) lastTab.current = openArtifact
-  const canPanel = canBrowse || artifacts.length > 0
+  const showable = given.findLast((f) => lookOf(f.name))
+  const canPanel = canBrowse || artifacts.length > 0 || Boolean(showable)
   const togglePanel = () => {
     if (openArtifact) return closeArtifact()
     const back = tabs.find((t) => t.id === lastTab.current || lastTab.current?.startsWith(`${t.id}/`)) ? lastTab.current : (tabs.at(-1)?.id ?? artifacts.findLast((a) => a.view)?.id ?? artifacts.at(-1)?.id)
+    if (!back && showable) return openFile(showable)
     if (!back) return showBrowser()
     if (window.innerWidth < 1024) setOpenArtifact(back)
     else morph(() => setOpenArtifact(back))
@@ -300,12 +326,27 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     const on = openArtifact ? true : !wantsOverview
     morph(() => {
       setOpenArtifact(null)
-      setWantsOverview(on)
+      keepOverview(on)
     })
-    try {
-      localStorage.setItem(OVERVIEW_KEY, on ? "on" : "off")
-    } catch {}
   }
+
+  /** Shows something beside the chat, in the tab it has or a new one. */
+  const showTab = (id: string) => {
+    setSheet(false)
+    setTabbed((all) => (all.includes(id) ? all : [...all, id]))
+    if (openArtifact || window.innerWidth < 1024) setOpenArtifact(id)
+    else morph(() => setOpenArtifact(id))
+  }
+  const outputs: View[] = [
+    ...given.filter((f) => lookOf(f.name)).map((f) => ({ id: `file.${f.id}`, label: f.name, icon: fileIcon(f.name) })),
+    ...artifacts.filter((a) => a.view).map((a) => ({ id: a.id, label: a.title, icon: VIEW_ICON[a.view!] })),
+  ].slice(-8).reverse().map((v, i) => ({ ...v, apart: i === 0, on: v.id === (shownArtifact?.id ?? openArtifact), open: () => showTab(v.id) }))
+  const views: View[] = [
+    { id: "overview", label: "Overview", icon: List, on: sheet || (wantsOverview && !openArtifact), open: toggleOverview },
+    ...(canBrowse ? [{ id: "browser", label: "Browser", icon: Globe, count: browser.tabs.length, on: Boolean(webTab), open: () => (browser.tabs.length ? (setSheet(false), openArtifact || window.innerWidth < 1024 ? setOpenArtifact(browser.tabs.at(-1)!.id) : morph(() => setOpenArtifact(browser.tabs.at(-1)!.id))) : showBrowser()) }] : []),
+    ...(commands.length || extras.features.includes("computer") ? [{ id: TERMINAL, label: "Terminal", icon: SquareTerminal, count: commands.length, on: inTerminal, open: () => showTab(TERMINAL) }] : []),
+    ...outputs,
+  ]
 
   const edit = (id: string, code: string | null) => {
     const { [id]: _, ...rest } = edits
@@ -334,7 +375,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const pickModel = (id: string) => {
     setModel(id)
     try {
-      localStorage.setItem(MODEL_KEY, id)
+      localStorage.setItem(CHAT_MODEL_KEY, id)
     } catch {}
     if (chatId) store.updateChat(chatId, { model: id }).catch(() => undefined)
   }
@@ -410,8 +451,15 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       else start()
       const change = (id: string, f: (m: ChatMessage) => ChatMessage) => setMessages((m) => m.map((x) => (x.id === id ? f(x) : x)))
       const out = writer((content) => change(replyId, (x) => ({ ...x, content })))
-      const event = (e: ChatEvent) =>
-        change(replyId, (x) => ("step" in e ? { ...x, steps: x.steps?.some((s) => s.id === e.step.id) ? x.steps.map((s) => (s.id === e.step.id ? e.step : s)) : [...(x.steps ?? []), e.step] } : "plan" in e ? { ...x, plan: e.plan } : "end" in e ? { ...x, end: e.end } : "ask" in e ? { ...x, asks: [...(x.asks ?? []), e.ask] } : { ...x, assets: [...(x.assets ?? []), e.asset] }))
+      const event = (e: ChatEvent) => {
+        // a finished file opens beside the chat when there is room, a PDF before anything else
+        if ("made" in e && lookOf(e.made.name) && !compact && window.innerWidth >= 1024 && (!shownMade || /\.pdf$/i.test(e.made.name))) {
+          shownMade = true
+          setTimeout(() => openFile(e.made))
+        }
+        change(replyId, (x) => ("step" in e ? { ...x, steps: x.steps?.some((s) => s.id === e.step.id) ? x.steps.map((s) => (s.id === e.step.id ? e.step : s)) : [...(x.steps ?? []), e.step] } : "plan" in e ? { ...x, plan: e.plan } : "end" in e ? { ...x, end: e.end } : "made" in e ? { ...x, made: [...(x.made ?? []).filter((f) => f.name !== e.made.name), e.made] } : "ask" in e ? { ...x, asks: [...(x.asks ?? []), e.ask] } : { ...x, assets: [...(x.assets ?? []), e.asset] }))
+      }
+      let shownMade = false
       let saved = false
       try {
         if (!id) {
@@ -468,7 +516,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         inputRef.current?.focus()
       }
     },
-    [input, extras.attached, take, clear, restore, streaming, chatId, model, boardId, compact, chatModels, ensureChat, upsertChat, onChatCreated, toast, loadMe],
+    [input, extras.attached, take, clear, restore, streaming, chatId, model, boardId, compact, chatModels, ensureChat, upsertChat, onChatCreated, openFile, toast, loadMe],
   )
 
   const stop = () => abortRef.current?.abort()
@@ -583,7 +631,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       if (k === "chat") {
         setModel(id)
         try {
-          localStorage.setItem(MODEL_KEY, id)
+          localStorage.setItem(CHAT_MODEL_KEY, id)
         } catch {}
       } else setMaker(k === "image" ? { imageModel: id } : k === "video" ? videoModelChange(models, useMaker.getState().s, id, useApp.getState().me?.credits?.left) : { voiceModel: id })
       setKind(k)
@@ -625,9 +673,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     />
   )
 
-  const toggles = (big?: boolean) => <Toggles big={big} overview={big ? sheet : wantsOverview && !openArtifact} panel={Boolean(openArtifact)} onOverview={empty ? undefined : toggleOverview} onPanel={canPanel ? togglePanel : undefined} />
+  const toggles = (big?: boolean) => <Toggles big={big} views={empty ? undefined : views} panel={Boolean(openArtifact)} onPanel={canPanel ? togglePanel : undefined} />
 
-  const panelEl = openId && (browser.tabs.some((t) => t.id === openId) || artifacts.length > 0) ? (
+  const panelEl = openId && (browser.tabs.some((t) => t.id === openId) || madeFile || openId === TERMINAL || artifacts.length > 0) ? (
     <ArtifactPanel
       tabs={tabs}
       onCloseTab={closeTab}
@@ -636,6 +684,8 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       browser={canBrowse ? browser : undefined}
       onPart={extras.features.includes("files") ? pickPart : undefined}
       onWeb={(url) => (canBrowse ? showBrowser(url) : window.open(url, "_blank", "noopener"))}
+      made={given.find((f) => `file.${f.id}` === openId)}
+      terminal={openId === TERMINAL ? commands : undefined}
       onRun={onRun}
       artifacts={artifacts}
       openId={openId}
@@ -696,6 +746,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       artifacts={artifacts}
       edits={edits}
       runs={runs}
+      given={given}
       media={media}
       sources={sources}
       onOpen={(id) => {
@@ -789,6 +840,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
                 <div key={m!.id} className="group mb-10">
                   <Work steps={workOf(m!)} plan={m!.plan} live={streaming && m!.id === lastId} writing={Boolean(m!.content)} waiting={Boolean(m!.asks?.some((a) => a.state === "waiting"))} />
                   {m!.content && <Markdown text={m!.content} renderPrompt={promptCard} onOpen={showCode} folders={folders} />}
+                  {m!.made?.length ? <FileCards files={m!.made} onOpen={openFile} /> : null}
                   {m!.assets?.length ? (
                     <div className="my-3 flex flex-wrap gap-3">
                       {m!.assets.map((a) => (

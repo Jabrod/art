@@ -7,7 +7,7 @@ import { upload as blobUpload } from "@vercel/blob/client"
 import type { AssetRef, BoardDoc } from "@/lib/board"
 import { parseBoardDoc } from "@/lib/board"
 import { splitEvents } from "@/lib/chat-events"
-import { ArtError, type Board, type BoardStore, type BoardSummary, type Chat, type ChatMessage, type AppOffer, type Ask, type ChatEvent, type ConnectedApp, type LibraryAsset, type MarketSkill, type Me, type Models, type SaveResult } from "./types"
+import { ArtError, type Board, type BoardStore, type BoardSummary, type Chat, type ChatMessage, type AppOffer, type Ask, type ChatEvent, type ConnectedApp, type LibraryAsset, type MarketSkill, type Me, type Memory, type Models, type SaveResult } from "./types"
 
 const BASE = `${process.env.NEXT_PUBLIC_ART_API ?? ""}/api/art`
 
@@ -136,6 +136,8 @@ export const remoteStore: BoardStore = {
   disconnectApp: async (id) => {
     await call(`/apps/${id}`, { method: "DELETE" })
   },
+  memory: () => call<Memory>("/memory"),
+  changeMemory: (change) => call<Memory>("/memory", { method: "PATCH", json: change }),
   transcribe: (wav) => call("/transcribe", { method: "POST", body: wav, headers: { "content-type": "audio/wav" } }),
   openPage: (url) => call(`/page?url=${encodeURIComponent(url)}`),
   listSkills: async () => (await call<{ skills: MarketSkill[] }>("/skills")).skills,

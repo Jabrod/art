@@ -8,10 +8,11 @@ import { useApps } from "@/lib/apps"
 import type { Artifact } from "@/lib/artifacts"
 import type { AssetRef } from "@/lib/board"
 import { useAssetUrl } from "@/lib/media"
-import type { ChatFile } from "@/lib/store"
+import type { ChatFile, MadeFile } from "@/lib/store"
 import { Close } from "@/components/ui/Close"
 import type { RunState } from "./ArtifactPanel"
 import type { Extras } from "./Attach"
+import { fileIcon, lookOf } from "./Files"
 import { Resizer } from "@/components/ui/Resizer"
 import { TOP, VIEW_ICON } from "./PanelBar"
 import { save } from "./SaveMenu"
@@ -32,6 +33,8 @@ interface Props {
   artifacts: Artifact[]
   edits: Record<string, string>
   runs: Record<string, { state: RunState; error?: string }>
+  /** files it finished */
+  given: MadeFile[]
   media: (AssetRef & { prompt?: string })[]
   sources: Source[]
   onOpen: (id: string) => void
@@ -51,7 +54,7 @@ const VALUE = "ml-auto shrink-0 pl-2 text-[13px] text-[var(--faint)]"
 /** rows shown before "Show all" */
 const FEW = 6
 
-export function Overview({ model, effort, thinking, onModel, extras, files, artifacts, edits, runs, media, sources, onOpen, onView, onSource, toggles, sheet, leaving, onClose }: Props) {
+export function Overview({ model, effort, thinking, onModel, extras, files, artifacts, edits, runs, given, media, sources, onOpen, onView, onSource, toggles, sheet, leaving, onClose }: Props) {
   const { apps, off, toggle } = useApps()
   const has = (f: Extras["features"][number]) => extras.features.includes(f)
   const waiting = apps?.filter((a) => a.signIn).length ?? 0
@@ -119,8 +122,17 @@ export function Overview({ model, effort, thinking, onModel, extras, files, arti
           </Section>
         )}
 
-        {made.length + media.length > 0 && (
+        {given.length + made.length + media.length > 0 && (
           <Section title="Outputs">
+            {given.map((f) => {
+              const Icon = fileIcon(f.name)
+              const inside = <><Icon className="size-4 shrink-0" /> <span className="truncate">{f.name}</span></>
+              return lookOf(f.name) ? (
+                <button key={f.id} type="button" className={PRESS} title={f.name} onClick={() => onOpen(`file.${f.id}`)}>{inside}</button>
+              ) : (
+                <a key={f.id} href={`${f.url}?download=1`} download={f.name} className={PRESS} title={f.name}>{inside}<Download className="ml-auto size-3.5 shrink-0 text-[var(--faint)]" /></a>
+              )
+            })}
             <Few of={[...made].reverse()} each={(a) => {
               const Icon = VIEW_ICON[a.view!]
               return (

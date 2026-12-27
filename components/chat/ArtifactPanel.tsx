@@ -7,11 +7,14 @@ import { FileCode2, Loader2, Maximize2, Minimize2, RotateCw, Wrench } from "luci
 import { fileName, previewOf, type Artifact, type Part, type ProjectFile } from "@/lib/artifacts"
 import type { Browser } from "@/lib/browse"
 import { morph, usePresence } from "@/lib/motion"
+import type { MadeFile } from "@/lib/store"
 import { partFrom, PICK, pickIn, type Part as Picked } from "@/lib/pick"
 import { Segmented } from "@/components/ui/Segmented"
 import { Select } from "@/components/ui/Select"
 import { BrowserPane } from "./BrowserPane"
 import { More, PickButton, PILL, Tabs, TOOLBAR, TOP, type PanelTab } from "./PanelBar"
+import { FileView, SaveFile } from "./Files"
+import { TerminalView, type LogStep } from "./Steps"
 import { DocView, PagesBar, useWidth } from "./Pages"
 import { SlidesView, TableView } from "./Papers"
 import { SaveMenu } from "./SaveMenu"
@@ -21,7 +24,7 @@ export type RunState = "run" | "ok" | "failed"
 
 interface Props {
   artifacts: Artifact[]
-  /** an artifact, `<project>/<path>` for one of a project's files, or a tab of the browser */
+  /** an artifact, `<project>/<path>` for one of a project's files, a finished file, or a tab of the browser */
   openId: string
   onOpen: (id: string) => void
   onClose: () => void
@@ -41,6 +44,10 @@ interface Props {
   /** a part of what is on show was picked for the message; `of` says what it is a part of */
   onPart?: (part: Picked, of: string) => void
   browser?: Browser
+  /** the finished file on show */
+  made?: MadeFile
+  /** the commands of this chat, when they are what is on show */
+  terminal?: LogStep[]
   /** a link to the web inside a page */
   onWeb?: (url: string) => void
   /** covers the screen instead of sitting beside the chat */
@@ -56,7 +63,7 @@ const VIEWS = [
   { value: "code" as const, label: "Code" },
 ]
 
-export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onCloseTab, onNew, toggles, edits, onEdit, onFix, onRun, onPart, browser, onWeb, overlay, leaving }: Props) {
+export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onCloseTab, onNew, toggles, edits, onEdit, onFix, onRun, onPart, browser, made, terminal, onWeb, overlay, leaving }: Props) {
   const a = artifacts.find((x) => x.id === openId || (x.files && openId.startsWith(`${x.id}/`))) ?? artifacts[artifacts.length - 1]
   const [tab, setTab] = useState<"preview" | "code">("preview")
   const [full, setFull] = useState(false)
@@ -99,7 +106,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onClos
   const top = (
     <div className={TOP}>
       {!full && !overlay && <Resizer name="panel" label="Panel width" side="left" min={320} onShut={onClose} className="max-lg:hidden" />}
-      <Tabs tabs={tabs} at={page ? openId : (a?.id ?? "")} onOpen={onOpen} onCloseTab={onCloseTab} onNew={onNew} />
+      <Tabs tabs={tabs} at={page || made || terminal ? openId : (a?.id ?? "")} onOpen={onOpen} onCloseTab={onCloseTab} onNew={onNew} />
       {!overlay && (
         <button className="icon-btn shrink-0 max-lg:hidden" onClick={() => morph(() => setFull((f) => !f))} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}>
           {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
@@ -115,6 +122,24 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onClos
       <section aria-label="Browser" data-leaving={leaving} className={look}>
         {top}
         <BrowserPane key={page.id} tab={page} onPart={onPart} onNew={(url) => onWeb?.(url)} />
+      </section>
+    )
+  if (terminal)
+    return (
+      <section aria-label="Terminal" data-leaving={leaving} className={look}>
+        {top}
+        <TerminalView steps={terminal} />
+      </section>
+    )
+  if (made)
+    return (
+      <section aria-label={made.name} data-leaving={leaving} className={look}>
+        {top}
+        <div className={TOOLBAR}>
+          <div className={`${PILL} justify-center px-3`}><span className="truncate" title={made.name}>{made.name}</span></div>
+          <SaveFile file={made} />
+        </div>
+        <FileView key={made.id} file={made} />
       </section>
     )
   if (!a) return null

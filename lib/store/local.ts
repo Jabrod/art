@@ -114,6 +114,8 @@ export const localStore: BoardStore = {
   listApps: async () => ({ apps: [], offers: [] }),
   connectApp: async () => ({}),
   disconnectApp: async () => {},
+  memory: async () => ({ active: false, about: "", notes: [] }),
+  changeMemory: async () => ({ active: false, about: "", notes: [] }),
   openPage: async () => {
     throw new ArtError("The browser needs a Jabrod account.", "local_mode")
   },

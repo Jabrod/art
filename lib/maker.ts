@@ -125,6 +125,9 @@ export const videoLocked = (credits?: { video?: boolean }) => credits?.video ===
 export const isPaid = (credits?: Partial<Credits> & { plan?: string; pro?: boolean }) =>
   credits?.plan ? credits.plan.toLowerCase() !== "free" : Boolean(credits?.pro)
 
+/** The chat model picked last, which new chats start with. */
+export const CHAT_MODEL_KEY = "jabrod-art:chat-model"
+
 const KEY = "jabrod-art:maker"
 const saved = (): Partial<MakerSettings> => {
   try {

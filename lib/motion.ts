@@ -3,8 +3,10 @@
 /** Movement shared by the studio. The keyframes are in app/globals.css. */
 import { useEffect, useState } from "react"
 import { flushSync } from "react-dom"
+import { useSettings } from "./settings"
 
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
+/** Asked for by the computer, or in Settings. */
+export const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || useSettings.getState().still
 
 /**
  * Changes the layout and moves the old one into the new one: the composer to the foot of the chat,
@@ -36,6 +38,7 @@ export function usePresence<T>(value: T | null | undefined | false, ms = 140): {
 
 export function useReducedMotion() {
   const [reduce, setReduce] = useState(false)
+  const own = useSettings((s) => s.still)
   useEffect(() => {
     const m = window.matchMedia("(prefers-reduced-motion: reduce)")
     const on = () => setReduce(m.matches)
@@ -43,7 +46,7 @@ export function useReducedMotion() {
     m.addEventListener("change", on)
     return () => m.removeEventListener("change", on)
   }, [])
-  return reduce
+  return reduce || own
 }
 
 /** How many of the letters still waiting to show this time: more when far behind, never none. */

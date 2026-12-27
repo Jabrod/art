@@ -18,6 +18,7 @@ export interface PanelTab {
   title: string
   /** what the assistant made; none = a page of the browser */
   view?: ArtifactView
+  icon?: typeof AppWindow
   busy?: boolean
 }
 
@@ -43,7 +44,7 @@ export function Tabs({ tabs, at, onOpen, onCloseTab, onNew }: { tabs: PanelTab[]
         }}
       >
         {tabs.map((t) => {
-          const Icon = t.view ? VIEW_ICON[t.view] : Globe
+          const Icon = t.icon ?? (t.view ? VIEW_ICON[t.view] : Globe)
           const on = t.id === at
           return (
             <div key={t.id} className={`group/tab relative flex h-8 w-44 min-w-24 shrink items-center rounded-lg transition-colors ${on ? "bg-ink/[0.13] text-ink" : "text-ink/70 hover:bg-ink/[0.07] hover:text-ink"}`} onAuxClick={(e) => e.button === 1 && onCloseTab(t.id)}>
@@ -67,16 +68,63 @@ export function Tabs({ tabs, at, onOpen, onCloseTab, onNew }: { tabs: PanelTab[]
   )
 }
 
-/** Shows and hides what is beside the chat. They stay in the same corner whichever of the two is open. */
-export function Toggles({ overview, panel, onOverview, onPanel, big }: { overview: boolean; panel: boolean; onOverview?: () => void; onPanel?: () => void; big?: boolean }) {
+export interface View {
+  id: string
+  label: string
+  icon: typeof AppWindow
+  /** how much is in it */
+  count?: number
+  on?: boolean
+  /** starts a new group */
+  apart?: boolean
+  open: () => void
+}
+
+/** What can be shown beside the chat, and the button for the panel. They stay in the same corner whatever is open. */
+export function Toggles({ views, panel, onPanel, big }: { views?: View[]; panel: boolean; onPanel?: () => void; big?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const { box, menu } = useMenu(open, setOpen)
   const size = big ? "!size-10" : ""
   const icon = big ? "size-5" : "size-4"
+  const keys = (e: React.KeyboardEvent) => {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+    if (!open || !by) return
+    e.preventDefault()
+    const all = [...box.current!.querySelectorAll<HTMLElement>("[role^=menuitem]")]
+    all[(all.indexOf(document.activeElement as HTMLElement) + by + all.length) % all.length].focus()
+  }
   return (
     <>
-      {onOverview && (
-        <button type="button" className={`icon-btn shrink-0 ${size}`} aria-pressed={overview} onClick={onOverview} aria-label="Overview" title="Overview">
-          <List className={icon} />
-        </button>
+      {views && (
+        <div ref={box} className="relative shrink-0" onKeyDown={keys}>
+          <button type="button" className={`icon-btn ${size}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label="Views" title="Views">
+            <List className={icon} />
+          </button>
+          {menu.shown && (
+            <div role="menu" aria-label="Views" data-leaving={menu.leaving} className="menu pop absolute right-0 top-full z-50 mt-2 max-h-[70vh] w-60 overflow-y-auto scroll-thin">
+              {views.map((v) => (
+                <div key={v.id} role="none" className={v.apart ? "mt-1.5 border-t border-[var(--line)] pt-1.5" : ""}>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={Boolean(v.on)}
+                    className="menu-item"
+                    title={v.label}
+                    onClick={() => {
+                      setOpen(false)
+                      v.open()
+                    }}
+                  >
+                    <v.icon className="size-4 shrink-0" />
+                    <span className="min-w-0 truncate">{v.label}</span>
+                    {v.count ? <span className="text-[var(--faint)]">{v.count}</span> : null}
+                    {v.on && <Check className="ml-auto size-4 shrink-0 text-blue" />}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
       {onPanel && (
         <button type="button" className={`icon-btn shrink-0 ${size}`} aria-pressed={panel} onClick={onPanel} aria-label="Panel" title="Panel">
@@ -87,18 +135,8 @@ export function Toggles({ overview, panel, onOverview, onPanel, big }: { overvie
   )
 }
 
-export function PickButton({ on, disabled, onClick }: { on: boolean; disabled?: boolean; onClick: () => void }) {
-  return (
-    <button type="button" className={`icon-btn shrink-0 ${on ? "!bg-blue !text-black" : ""}`} aria-pressed={on} disabled={disabled} onClick={onClick} aria-label="Select a part for your message" title="Select a part for your message">
-      <SquareDashedMousePointer className="size-4" />
-    </button>
-  )
-}
-
-/** The rest of what can be done with the code on show. */
-export function More({ code, onUndo }: { code: string; onUndo?: () => void }) {
-  const [open, setOpen] = useState(false)
-  const [copied, setCopied] = useState(false)
+/** A menu under its button: a press elsewhere or Escape closes it. */
+function useMenu(open: boolean, setOpen: (open: boolean) => void) {
   const box = useRef<HTMLDivElement>(null)
   const menu = usePresence(open)
   useEffect(() => {
@@ -120,7 +158,23 @@ export function More({ code, onUndo }: { code: string; onUndo?: () => void }) {
       document.removeEventListener("keydown", esc, true)
       window.removeEventListener("blur", gone)
     }
-  }, [open])
+  }, [open, setOpen])
+  return { box, menu }
+}
+
+export function PickButton({ on, disabled, onClick }: { on: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`icon-btn shrink-0 ${on ? "!bg-blue !text-black" : ""}`} aria-pressed={on} disabled={disabled} onClick={onClick} aria-label="Select a part for your message" title="Select a part for your message">
+      <SquareDashedMousePointer className="size-4" />
+    </button>
+  )
+}
+
+/** The rest of what can be done with the code on show. */
+export function More({ code, onUndo }: { code: string; onUndo?: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const { box, menu } = useMenu(open, setOpen)
   return (
     <div ref={box} className="relative shrink-0">
       <button type="button" className="icon-btn" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>

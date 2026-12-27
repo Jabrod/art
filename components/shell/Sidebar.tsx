@@ -3,9 +3,10 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AudioLines, Clapperboard, Image as ImageIcon, Library, LayoutGrid, LogOut, Plus, Scissors, PanelLeftClose, PanelLeftOpen, Pencil, Search, Trash2 } from "lucide-react"
+import { AudioLines, Clapperboard, Image as ImageIcon, Library, LayoutGrid, Plus, Scissors, PanelLeftClose, PanelLeftOpen, Pencil, Search, Trash2 } from "lucide-react"
 import { useApp } from "@/lib/app-state"
 import { InstallButton } from "./InstallButton"
+import { UserMenu } from "./UserMenu"
 import { findChats } from "@/lib/find-chats"
 import { store, type Chat } from "@/lib/store"
 import { dropChat, loadChat } from "@/lib/kept"
@@ -79,6 +80,7 @@ export function Sidebar() {
               </Link>
             )
           })}
+          <div className="mt-auto"><UserMenu rail /></div>
         </div>
       )}
     </>
@@ -226,19 +228,7 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
         )}
         {store.mode === "local" && <p className="rounded-2xl bg-paper-3 p-3 text-[12.5px] leading-5 text-[var(--muted)]">Local mode. AI needs art.jabrod.com.</p>}
         <InstallButton className="btn-ghost mt-3 !h-9 w-full" />
-        <div className="mt-3 flex items-center gap-2.5 px-1">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sky text-[13px] font-semibold uppercase text-on">{(me?.user?.name ?? "?").slice(0, 1)}</span>
-          <div className="min-w-0">
-            <p className="truncate text-[13px] text-ink">{me?.user?.name}</p>
-            <p className="truncate text-[12px] text-[var(--faint)]">{me?.user?.email}</p>
-          </div>
-          {store.mode === "remote" && (
-            // also signs out of jabrod.com (Jabrod sign-in is shared across products)
-            <a href="/auth/sign-out?next=/studio" className="icon-btn ml-auto shrink-0" aria-label="Sign out" title="Sign out">
-              <LogOut className="size-4" />
-            </a>
-          )}
-        </div>
+        <div className="mt-2"><UserMenu /></div>
       </div>
     </aside>
   )

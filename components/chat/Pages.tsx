@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react"
 import { letter } from "@/lib/office"
+import { still } from "@/lib/motion"
 import { MARGIN, PAPER } from "@/lib/print"
 import { Markdown } from "./Markdown"
 
@@ -138,7 +139,7 @@ export function usePageAt(list: React.RefObject<HTMLElement | null>, n: number) 
     setAt(page)
     if (Math.abs(top - el.scrollTop) < 1) return
     to.current = page
-    el.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+    el.scrollTo({ top, behavior: still() ? "auto" : "smooth" })
   }
   return { at, go }
 }

@@ -8,11 +8,13 @@ import { startInstall } from "@/lib/install"
 import { assetsKey, keep } from "@/lib/kept"
 import { KIND, STUDIO_KINDS } from "@/lib/kinds"
 import { pollMaking } from "@/lib/making"
+import { loadSettings } from "@/lib/settings"
 import { store } from "@/lib/store"
 import { Stage } from "@/components/studio/Stage"
 import { Logo, Painted } from "@/components/ui/Logo"
 import { InstallButton } from "./InstallButton"
 import { PlansDialog } from "./PlansDialog"
+import { SettingsDialog } from "./SettingsDialog"
 import { Sidebar } from "./Sidebar"
 import { Toasts } from "./Toasts"
 
@@ -24,6 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     startInstall()
+    loadSettings()
     loadMe()
     loadModels()
   }, [loadMe, loadModels])
@@ -85,6 +88,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
       <main className="vt-page relative min-h-0 min-w-0 flex-1">{children}</main>
       <PlansDialog />
+      <SettingsDialog />
       <Toasts />
     </div>
   )
