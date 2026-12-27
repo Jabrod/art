@@ -215,7 +215,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         setStreaming(true)
         setLoading(false)
         setLost(undefined)
-        if (first) toEnd()
+        if (first) hold("mine")
         first = false
       },
       end: (messages) => {
@@ -225,7 +225,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         first = true
       },
     })
-  }, [initialId, toEnd])
+  }, [initialId, hold])
 
   // Coming back to this chat shows it at once.
   useEffect(() => {
