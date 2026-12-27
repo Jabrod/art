@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { artifactsIn, htmlPreview, importsOf } from "@/lib/artifacts"
-import { DEFAULTS, costOf, isPaid, pickChat, pickImage, pickVideo, videoLocked } from "@/lib/maker"
+import { DEFAULTS, costOf, isPaid, pickChat, pickImage, pickVideo, videoLocked, videoModelChange } from "@/lib/maker"
 import { revive, type Making } from "@/lib/making"
 import { letters } from "@/lib/motion"
 import type { Models } from "@/lib/store"
@@ -8,8 +8,9 @@ import { findModels, modelRows } from "@/components/ui/ModelPicker"
 
 const models = {
   chat: [
-    { id: "a/one", label: "One", vendor: "Alpha", tier: "smart", default: true, efforts: ["low", "high"], effort: "high", thinking: true },
+    { id: "a/one", label: "One", vendor: "Alpha", tier: "smart", default: true, efforts: ["low", "high"], effort: "high", thinking: "always" },
     { id: "b/two", label: "Two", vendor: "Beta", tier: "fast" },
+    { id: "c/three", label: "Three", vendor: "Beta", tier: "fast", efforts: ["low", "max"], thinking: "on" },
   ],
   image: [{ id: "img", label: "Img", vendor: "Beta", credits: 2, aspects: ["16:9", "1:1"] }],
   video: [{ id: "vid", label: "Vid", vendor: "Alpha", durations: [4, 8], aspects: ["16:9"], resolutions: ["720p", "1080p"], audio: true, creditsPerSecond: { "720p": 1, "1080p": 2 }, audioCreditsPerSecond: { "1080p": 3 } }],
@@ -18,10 +19,28 @@ const models = {
 
 describe("what the composer sends", () => {
   it("gives effort and thinking only to models that have them", () => {
-    expect(pickChat(models.chat[0], DEFAULTS)).toEqual({ effort: "high", thinking: false })
-    expect(pickChat(models.chat[0], { ...DEFAULTS, chat: { "a/one": { effort: "low", thinking: true } } })).toEqual({ effort: "low", thinking: true })
+    expect(pickChat(models.chat[0], DEFAULTS)).toEqual({ effort: "high" })
+    expect(pickChat(models.chat[0], { ...DEFAULTS, chat: { "a/one": { effort: "low", thinking: false } } })).toEqual({ effort: "low" })
     expect(pickChat(models.chat[1], { ...DEFAULTS, chat: { "b/two": { effort: "low", thinking: true } } })).toEqual({})
     expect(pickChat(models.chat[0], { ...DEFAULTS, chat: { "a/one": { effort: "gone" } } }).effort).toBe("high")
+  })
+
+  it("sends no effort while thinking is off, and none it wasn't told", () => {
+    const three = models.chat[2]
+    expect(pickChat(three, DEFAULTS)).toEqual({ thinking: true, effort: undefined })
+    expect(pickChat(three, { ...DEFAULTS, chat: { "c/three": { effort: "max" } } })).toEqual({ thinking: true, effort: "max" })
+    expect(pickChat(three, { ...DEFAULTS, chat: { "c/three": { effort: "max", thinking: false } } })).toEqual({ thinking: false })
+  })
+
+  it("fits the usual clip length to the credits left, and keeps a chosen one", () => {
+    // like Kling 3.0: 16.8 credits a second, so 5 s is over a Free month
+    const kling = { ...models, video: [{ ...models.video[0], id: "k", durations: [3, 4, 5, 10], creditsPerSecond: { "720p": 16.8 }, resolutions: ["720p"], audio: false }, models.video[0]] } as Models
+    expect(pickVideo(kling, DEFAULTS, 500)).toMatchObject({ seconds: 5 })
+    expect(pickVideo(kling, DEFAULTS, 80)).toMatchObject({ seconds: 4 })
+    expect(pickVideo(kling, DEFAULTS, 10)).toMatchObject({ seconds: 3 })
+    expect(pickVideo(kling, { ...DEFAULTS, seconds: 10 }, 80)).toMatchObject({ seconds: 10 })
+    expect(videoModelChange(kling, { ...DEFAULTS, seconds: 10 }, "k", 80)).toEqual({ videoModel: "k", seconds: 0 })
+    expect(videoModelChange(kling, { ...DEFAULTS, seconds: 8 }, "vid", 80)).toEqual({ videoModel: "vid" })
   })
 
   it("falls back to options the model really has", () => {
@@ -54,7 +73,7 @@ describe("finding a model", () => {
   it("looks at the name and the maker", () => {
     expect(findModels(rows, "alpha").map((r) => r.id)).toEqual(["a/one"])
     expect(findModels(rows, " TWO beta ").map((r) => r.id)).toEqual(["b/two"])
-    expect(findModels(rows, "")).toHaveLength(2)
+    expect(findModels(rows, "")).toHaveLength(rows.length)
     expect(findModels(rows, "zzz")).toEqual([])
   })
 })

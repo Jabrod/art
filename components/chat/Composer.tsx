@@ -9,7 +9,7 @@ import { useEffect } from "react"
 import { ArrowUp, Clock, Layers, Loader2, Lock, Mic, Monitor, RectangleHorizontal, Square, Volume2, VolumeX } from "lucide-react"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { KIND, STUDIO_KINDS, type StudioKind } from "@/lib/kinds"
-import { costOf, pickChat, pickImage, pickVideo, pickVoice, useMaker, videoLocked } from "@/lib/maker"
+import { costOf, pickChat, pickImage, pickVideo, pickVoice, useMaker, videoLocked, videoModelChange } from "@/lib/maker"
 import type { MakeRequest } from "@/lib/making"
 import type { ChatOptions, Models } from "@/lib/store"
 import { ModelPicker } from "@/components/ui/ModelPicker"
@@ -24,7 +24,7 @@ export function buildRequest(kind: Exclude<StudioKind, "chat">, models: Models |
     return p ? { request: { kind, req: { boardId, prompt: text, model: p.model.id, aspect: p.aspect, count: p.count } }, model: p.model.label, aspect: p.aspect } : null
   }
   if (kind === "video") {
-    const p = pickVideo(models, s)
+    const p = pickVideo(models, s, useApp.getState().me?.credits?.left)
     return p ? { request: { kind, req: { boardId, prompt: text, model: p.model.id, seconds: p.seconds, aspect: p.aspect, resolution: p.resolution, audio: p.sound } }, model: p.model.label, aspect: p.aspect } : null
   }
   const p = pickVoice(models, s)
@@ -56,13 +56,13 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
   const openPlans = useApp((s) => s.openPlans)
   const { s, set } = useMaker()
   const image = pickImage(models, s)
-  const video = pickVideo(models, s)
+  const video = pickVideo(models, s, credits?.left)
   const voice = pickVoice(models, s)
   const chat = models?.chat.find((m) => m.id === chatModel)
   const options = pickChat(chat, s)
-  const setOption = (change: ChatOptions) => chat && set({ chat: { ...s.chat, [chat.id]: { ...options, ...change } } })
+  const setOption = (change: ChatOptions) => chat && set({ chat: { ...s.chat, [chat.id]: { ...s.chat[chat.id], ...change } } })
   const locked = kind === "video" && videoLocked(credits)
-  const cost = costOf(kind, models, s, value.trim())
+  const cost = costOf(kind, models, s, value.trim(), credits?.left)
   const ready = kind === "chat" ? Boolean(chat) : kind === "image" ? Boolean(image) : kind === "video" ? Boolean(video) : Boolean(voice)
   const max = kind === "video" ? 2000 : kind === "chat" ? 40_000 : 4000
 
@@ -119,7 +119,7 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
             )}
             {kind === "video" && video && (
               <>
-                <ModelPicker kind="video" models={models} value={video.model.id} onChange={(videoModel) => set({ videoModel })} />
+                <ModelPicker kind="video" models={models} value={video.model.id} onChange={(id) => set(videoModelChange(models, s, id, credits?.left))} />
                 <Select label="Length" value={String(video.seconds)} onChange={(v) => set({ seconds: Number(v) })} icon={<Clock className="size-3.5" />} options={video.model.durations.map((d) => ({ value: String(d), label: `${d}s` }))} />
                 <Select label="Shape" value={video.aspect} onChange={(videoAspect) => set({ videoAspect })} icon={<RectangleHorizontal className="size-3.5" />} options={video.model.aspects.map((v) => ({ value: v, label: v }))} />
                 <Select label="Resolution" value={video.resolution} onChange={(resolution) => set({ resolution })} icon={<Monitor className="size-3.5" />} options={video.resolutions.map((v) => ({ value: v, label: v }))} />

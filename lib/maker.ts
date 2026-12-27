@@ -6,7 +6,7 @@
  * list the API returned; nothing here names a model.
  */
 import { create } from "zustand"
-import type { ChatModel, ChatOptions, Credits, Models } from "@/lib/store"
+import type { ChatModel, ChatOptions, Credits, Models, VideoModel } from "@/lib/store"
 import type { StudioKind } from "@/lib/kinds"
 
 export interface MakerSettings {
@@ -15,6 +15,7 @@ export interface MakerSettings {
   count: number
   videoModel: string
   videoAspect: string
+  /** 0 = not chosen */
   seconds: number
   resolution: string
   sound: boolean
@@ -26,7 +27,7 @@ export interface MakerSettings {
 
 export const DEFAULTS: MakerSettings = {
   imageModel: "", imageAspect: "1:1", count: 1,
-  videoModel: "", videoAspect: "16:9", seconds: 5, resolution: "720p", sound: false,
+  videoModel: "", videoAspect: "16:9", seconds: 0, resolution: "720p", sound: false,
   voiceModel: "", voice: "",
   chat: {},
 }
@@ -41,20 +42,44 @@ export function pickImage(models: Models | null, s: MakerSettings) {
   return model && { model, aspect: oneOf(model.aspects, s.imageAspect), count: s.count }
 }
 
-export function pickVideo(models: Models | null, s: MakerSettings) {
+const rateOf = (m: VideoModel, resolution: string, sound: boolean) => (sound ? m.audioCreditsPerSecond : m.creditsPerSecond)[resolution] ?? m.creditsPerSecond[resolution] ?? 0
+
+/**
+ * How long a clip will be: the length chosen, or 5 s where the model has it. When that usual length
+ * costs more than the credits left, the longest one that fits, or the shortest there is.
+ */
+export function videoSeconds(m: VideoModel, resolution: string, sound: boolean, chosen: number | undefined, left?: number) {
+  if (chosen && m.durations.includes(chosen)) return chosen
+  const rate = rateOf(m, resolution, sound)
+  const usual = oneOf(m.durations, 5)
+  if (left === undefined || rate * usual <= left) return usual
+  const fits = m.durations.filter((d) => rate * d <= left)
+  return fits.length ? Math.max(...fits) : Math.min(...m.durations)
+}
+
+/** `left`: the credits left, when known. */
+export function pickVideo(models: Models | null, s: MakerSettings, left?: number) {
   const model = choose(models?.video, s.videoModel)
   if (!model) return undefined
   const sound = s.sound && model.audio
   // some models make sound only at some resolutions
   const resolutions = sound ? model.resolutions.filter((r) => model.audioCreditsPerSecond[r] !== undefined) : model.resolutions
+  const offered = resolutions.length ? resolutions : model.resolutions
+  const resolution = oneOf(offered, s.resolution, "720p")
   return {
     model,
     aspect: oneOf(model.aspects, s.videoAspect),
-    seconds: oneOf(model.durations, s.seconds, 5),
-    resolutions: resolutions.length ? resolutions : model.resolutions,
-    resolution: oneOf(resolutions.length ? resolutions : model.resolutions, s.resolution, "720p"),
+    seconds: videoSeconds(model, resolution, sound, s.seconds, left),
+    resolutions: offered,
+    resolution,
     sound,
   }
+}
+
+/** The settings for another video model. A length chosen before is let go if it's too dear there. */
+export function videoModelChange(models: Models | null, s: MakerSettings, videoModel: string, left?: number): Partial<MakerSettings> {
+  const cost = costOf("video", models, { ...s, videoModel }, "", left) ?? 0
+  return left !== undefined && cost > left ? { videoModel, seconds: 0 } : { videoModel }
 }
 
 export function pickVoice(models: Models | null, s: MakerSettings) {
@@ -67,22 +92,21 @@ export function pickChat(model: ChatModel | undefined, s: MakerSettings): ChatOp
   if (!model) return {}
   const saved = s.chat[model.id] ?? {}
   const out: ChatOptions = {}
-  if (model.efforts?.length) out.effort = oneOf(model.efforts, saved.effort ?? model.effort ?? "", model.effort ?? "medium")
-  if (model.thinking) out.thinking = saved.thinking ?? false
+  if (model.thinking === "on" || model.thinking === "off") out.thinking = saved.thinking ?? model.thinking === "on"
+  // with thinking off there is nothing for effort to set
+  if (model.efforts?.length && out.thinking !== false) out.effort = [saved.effort, model.effort].find((e) => e && model.efforts!.includes(e))
   return out
 }
 
 /** Credits a generation would cost; undefined for chat, which is charged by its length. */
-export function costOf(kind: StudioKind, models: Models | null, s: MakerSettings, prompt: string): number | undefined {
+export function costOf(kind: StudioKind, models: Models | null, s: MakerSettings, prompt: string, left?: number): number | undefined {
   if (kind === "image") {
     const p = pickImage(models, s)
     return p && p.model.credits * p.count
   }
   if (kind === "video") {
-    const p = pickVideo(models, s)
-    if (!p) return undefined
-    const rate = (p.sound ? p.model.audioCreditsPerSecond : p.model.creditsPerSecond)[p.resolution] ?? p.model.creditsPerSecond[p.resolution] ?? 0
-    return rate * p.seconds
+    const p = pickVideo(models, s, left)
+    return p && rateOf(p.model, p.resolution, p.sound) * p.seconds
   }
   if (kind === "audio") {
     const p = pickVoice(models, s)

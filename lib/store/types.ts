@@ -81,10 +81,13 @@ export interface ChatModel {
   default?: boolean
   /** Effort levels this model takes, lowest first. Absent = it has none, and no control shows. */
   efforts?: string[]
-  /** The level it uses when none is picked. */
+  /** The level it uses when none is picked. Absent = not known, so none is shown as picked. */
   effort?: string
-  /** The model can think before it answers, and thinking can be switched on and off. */
-  thinking?: boolean
+  /**
+   * Whether it thinks before it answers. "always" = it does and that can't be switched off (effort
+   * sets how much); "on" / "off" = it can be switched, and this is how it starts. Absent = it doesn't.
+   */
+  thinking?: "always" | "on" | "off"
 }
 
 /** Sent with a chat message, only when the model's entry above says it takes them. */

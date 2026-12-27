@@ -7,6 +7,7 @@ import { promptFor, type NodeKind } from "@/lib/board"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { replaceWithFile } from "@/lib/generate"
 import { downloadAsset } from "@/lib/media"
+import { videoSeconds } from "@/lib/maker"
 import { KIND_LABEL } from "@/lib/nodes"
 import { useBoard, type FlowNode } from "@/lib/useBoard"
 
@@ -47,15 +48,16 @@ export function Inspector({ node }: { node: FlowNode }) {
 
   const set = (patch: Record<string, unknown>, resize = false) => update(node.id, patch, { resize })
 
+  const left = useApp((s) => s.me?.credits?.left)
   const vm = models?.video.find((m) => m.id === d.model) ?? models?.video.find((m) => m.default) ?? models?.video[0]
   const sm = models?.voice.find((m) => m.id === d.model) ?? models?.voice.find((m) => m.default) ?? models?.voice[0]
   const im = models?.image.find((m) => m.id === d.model) ?? models?.image.find((m) => m.default) ?? models?.image[0]
 
+  const res = vm && (d.resolution && vm.resolutions.includes(d.resolution) ? d.resolution : vm.resolutions.includes("720p") ? "720p" : vm.resolutions[0])
+  const secs = vm && res ? videoSeconds(vm, res, Boolean(d.audio && vm.audio), d.seconds, left) : 0
   let cost = 0
   if (kind === "image") cost = im?.credits ?? 0
-  if (kind === "video" && vm) {
-    const res = d.resolution && vm.resolutions.includes(d.resolution) ? d.resolution : vm.resolutions.includes("720p") ? "720p" : vm.resolutions[0]
-    const secs = d.seconds && vm.durations.includes(d.seconds) ? d.seconds : vm.durations.includes(5) ? 5 : vm.durations[0]
+  if (kind === "video" && vm && res) {
     cost = ((d.audio ? vm.audioCreditsPerSecond[res] : vm.creditsPerSecond[res]) ?? vm.creditsPerSecond[res] ?? 0) * secs
   }
   if (kind === "audio" && sm) cost = Math.max(1, (sm.creditsPer1k * [...runPrompt].length) / 1000)
@@ -91,10 +93,10 @@ export function Inspector({ node }: { node: FlowNode }) {
             </Row>
             <div className="grid grid-cols-2 gap-3">
               <Row label="Length">
-                <Pick value={String(d.seconds && vm.durations.includes(d.seconds) ? d.seconds : vm.durations.includes(5) ? 5 : vm.durations[0])} onChange={(v) => set({ seconds: Number(v) })} options={vm.durations.map((x) => ({ value: String(x), label: `${x}s` }))} />
+                <Pick value={String(secs)} onChange={(v) => set({ seconds: Number(v) })} options={vm.durations.map((x) => ({ value: String(x), label: `${x}s` }))} />
               </Row>
               <Row label="Resolution">
-                <Pick value={d.resolution && vm.resolutions.includes(d.resolution) ? d.resolution : vm.resolutions.includes("720p") ? "720p" : vm.resolutions[0]} onChange={(v) => set({ resolution: v })} options={vm.resolutions.map((x) => ({ value: x, label: x }))} />
+                <Pick value={res ?? ""} onChange={(v) => set({ resolution: v })} options={vm.resolutions.map((x) => ({ value: x, label: x }))} />
               </Row>
             </div>
             <Row label="Aspect ratio">

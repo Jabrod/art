@@ -4,6 +4,7 @@
 import { promptFor, uploadProblem, type NodeKind } from "@/lib/board"
 import { useApp } from "@/lib/app-state"
 import { probeFile } from "@/lib/media"
+import { videoSeconds } from "@/lib/maker"
 import { makeNode } from "@/lib/nodes"
 import { ArtError, store } from "@/lib/store"
 import { useBoard } from "@/lib/useBoard"
@@ -47,8 +48,8 @@ export async function runNode(id: string) {
       const models = app().models?.video ?? []
       const m = models.find((x) => x.id === d.model) ?? models.find((x) => x.default) ?? models[0]
       if (!m) throw new ArtError("Video models haven't loaded yet. Try again in a moment.")
-      const seconds = d.seconds && m.durations.includes(d.seconds) ? d.seconds : m.durations.includes(5) ? 5 : m.durations[0]
       const resolution = d.resolution && m.resolutions.includes(d.resolution) ? d.resolution : m.resolutions.includes("720p") ? "720p" : m.resolutions[0]
+      const seconds = videoSeconds(m, resolution, Boolean(d.audio && m.audio), d.seconds, app().me?.credits?.left)
       const aspect = d.aspect && m.aspects.includes(d.aspect) ? d.aspect : m.aspects[0]
       const r = await store.startVideo({ boardId: b.boardId, prompt, model: m.id, seconds, aspect, resolution, audio: Boolean(d.audio && m.audio) })
       board().update(id, { job: r.job, model: m.id, seconds, resolution, aspect })

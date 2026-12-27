@@ -9,6 +9,7 @@ import { Brain, Check, ChevronDown, Search } from "lucide-react"
 import type { StudioKind } from "@/lib/kinds"
 import { usePresence } from "@/lib/motion"
 import type { ChatModel, ChatOptions, Models } from "@/lib/store"
+import { Close } from "./Close"
 import { Segmented } from "./Segmented"
 
 export interface ModelRow {
@@ -63,7 +64,7 @@ export function ModelPicker({ kind, models, value, onChange, chat, options, onOp
   const rows = useMemo(() => modelRows(models, kind), [models, kind])
   const found = useMemo(() => findModels(rows, q), [rows, q])
   const current = rows.find((r) => r.id === value)
-  const tuned = Boolean(options?.effort || options?.thinking !== undefined)
+  const tuned = Boolean(chat && (chat.efforts?.length || chat.thinking))
 
   const show = () => {
     const r = button.current!.getBoundingClientRect()
@@ -151,6 +152,18 @@ export function ModelPicker({ kind, models, value, onChange, chat, options, onOp
               spellCheck={false}
               className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-ink placeholder:text-[var(--faint)]"
             />
+            {q && (
+              <Close
+                small
+                label="Clear search"
+                className="-mr-1"
+                onClick={() => {
+                  setQ("")
+                  setActive(0)
+                  search.current?.focus()
+                }}
+              />
+            )}
           </label>
           <div ref={list} id={listId} role="listbox" aria-label="Models" className="min-h-0 flex-1 overflow-y-auto p-1.5 scroll-thin">
             {found.length === 0 && <p className="px-3 py-6 text-center text-[13.5px] text-[var(--muted)]">No model called that</p>}
@@ -178,11 +191,19 @@ export function ModelPicker({ kind, models, value, onChange, chat, options, onOp
           </div>
           {tuned && (
             <div className="shrink-0 space-y-2.5 border-t border-[var(--line)] p-3">
-              {options?.effort && (
+              {Boolean(chat?.efforts?.length) && options?.thinking !== false && (
                 <div>
                   <p className="label pb-1.5 pl-1">Effort</p>
-                  <Segmented small label="Effort" value={options.effort} onChange={(effort) => onOptions?.({ effort })} items={(chat?.efforts ?? []).map((v) => ({ value: v, label: effortLabel(v) }))} />
+                  <Segmented small label="Effort" value={options?.effort ?? ""} onChange={(effort) => onOptions?.({ effort })} items={(chat?.efforts ?? []).map((v) => ({ value: v, label: effortLabel(v) }))} />
                 </div>
+              )}
+              {chat?.thinking === "always" && (
+                <p className="flex h-9 items-center justify-between px-1 text-[13.5px] text-ink/90">
+                  <span className="flex items-center gap-2">
+                    <Brain className="size-4" aria-hidden /> Thinking
+                  </span>
+                  <span className="text-[var(--muted)]">Always on</span>
+                </p>
               )}
               {options?.thinking !== undefined && (
                 <button type="button" role="switch" aria-checked={options.thinking} onClick={() => onOptions?.({ thinking: !options.thinking })} className="flex h-9 w-full items-center justify-between rounded-xl px-1 text-[13.5px] text-ink/90">
