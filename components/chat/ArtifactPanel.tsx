@@ -2,14 +2,15 @@
 
 /** The space beside a chat where what the assistant built runs, and can be read, edited and saved. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Check, Copy, FileCode2, Globe, Loader2, Maximize2, Minimize2, RotateCw, SquareDashedMousePointer, Undo2, Wrench } from "lucide-react"
-import { previewOf, type Artifact, type Part, type ProjectFile } from "@/lib/artifacts"
+import { FileCode2, Loader2, Maximize2, Minimize2, RotateCw, Wrench } from "lucide-react"
+import { fileName, previewOf, type Artifact, type Part, type ProjectFile } from "@/lib/artifacts"
 import type { Browser } from "@/lib/browse"
 import { morph, usePresence } from "@/lib/motion"
 import { partFrom, PICK, pickIn, type Part as Picked } from "@/lib/pick"
 import { Segmented } from "@/components/ui/Segmented"
 import { Select } from "@/components/ui/Select"
 import { BrowserPane } from "./BrowserPane"
+import { More, PickButton, PILL, Tabs, TOOLBAR, TOP, type PanelTab } from "./PanelBar"
 import { DocView, SlidesView, TableView } from "./Papers"
 import { SaveMenu } from "./SaveMenu"
 import { Close } from "@/components/ui/Close"
@@ -18,10 +19,16 @@ export type RunState = "run" | "ok" | "failed"
 
 interface Props {
   artifacts: Artifact[]
-  /** an artifact, `<project>/<path>` for one of a project's files, or "browser" */
+  /** an artifact, `<project>/<path>` for one of a project's files, or a tab of the browser */
   openId: string
   onOpen: (id: string) => void
   onClose: () => void
+  tabs: PanelTab[]
+  onCloseTab: (id: string) => void
+  /** opens an empty tab of the browser */
+  onNew?: () => void
+  /** the buttons that show and hide it */
+  toggles?: React.ReactNode
   /** the person's own edits, by artifact, or by file (`ProjectFile.key`) */
   edits: Record<string, string>
   onEdit: (id: string, code: string | null) => void
@@ -47,12 +54,11 @@ const VIEWS = [
   { value: "code" as const, label: "Code" },
 ]
 
-export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdit, onFix, onRun, onPart, browser, onWeb, overlay, leaving }: Props) {
+export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onCloseTab, onNew, toggles, edits, onEdit, onFix, onRun, onPart, browser, onWeb, overlay, leaving }: Props) {
   const a = artifacts.find((x) => x.id === openId || (x.files && openId.startsWith(`${x.id}/`))) ?? artifacts[artifacts.length - 1]
   const [tab, setTab] = useState<"preview" | "code">("preview")
   const [full, setFull] = useState(false)
   const [run, setRun] = useState(0)
-  const [copied, setCopied] = useState(false)
   /** goes up each time the running preview should print */
   const [prints, setPrints] = useState(0)
   const printed = useRef(0)
@@ -87,26 +93,25 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
   useEffect(() => setPicking(false), [openId, tab])
 
   const look = `vt-panel flex min-w-0 flex-col bg-paper-2 ${full ? "fixed inset-0 z-[80]" : overlay ? "sheet fixed inset-0 z-[80]" : "max-lg:fixed max-lg:inset-0 max-lg:z-[80] lg:w-[54%] lg:shrink-0 lg:border-l lg:border-[var(--line)]"}`
-  const fullScreen = !overlay && (
-    <button className="icon-btn max-lg:hidden" onClick={() => morph(() => setFull((f) => !f))} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}>
-      {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-    </button>
+  const page = browser?.tab(openId)
+  const top = (
+    <div className={TOP}>
+      <Tabs tabs={tabs} at={page ? openId : (a?.id ?? "")} onOpen={onOpen} onCloseTab={onCloseTab} onNew={onNew} />
+      {!overlay && (
+        <button className="icon-btn shrink-0 max-lg:hidden" onClick={() => morph(() => setFull((f) => !f))} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}>
+          {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+        </button>
+      )}
+      {!full && <span className="contents max-lg:hidden">{toggles}</span>}
+      <Close small className={`ml-1 ${full || overlay ? "" : "lg:hidden"}`} label="Close panel" onClick={onClose} />
+    </div>
   )
 
-  if (openId === "browser" && browser)
+  if (page)
     return (
       <section aria-label="Browser" data-leaving={leaving} className={look}>
-        <div className="flex h-14 shrink-0 items-center gap-1 border-b border-[var(--line)] px-3">
-          <h2 className="mr-auto min-w-0 truncate pl-1 text-[15px] font-medium text-ink">{browser.page?.title || "Browser"}</h2>
-          {a && (
-            <button type="button" className="btn-ghost !h-9 min-w-0 max-w-56" onClick={() => onOpen(a.id)}>
-              <FileCode2 className="size-4 shrink-0" /> <span className="truncate">{a.title}</span>
-            </button>
-          )}
-          {fullScreen}
-          <Close small className="ml-1.5" onClick={onClose} />
-        </div>
-        <BrowserPane browser={browser} onPart={onPart} />
+        {top}
+        <BrowserPane key={page.id} tab={page} onPart={onPart} onNew={(url) => onWeb?.(url)} />
       </section>
     )
   if (!a) return null
@@ -117,67 +122,36 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, edits, onEdi
     return { lang: p.lang, code: (own && edits[own.id]) ?? p.code }
   })
 
+  const place = file ? `${a.folder}/${file.path}` : fileName(a)
   return (
     <section
       aria-label={a.title}
       data-leaving={leaving}
       className={look}
     >
-      <div className="flex h-14 shrink-0 items-center gap-1 border-b border-[var(--line)] px-3">
-        {artifacts.length > 1 ? (
-          <Select label="Artifact" value={a.id} onChange={onOpen} options={artifacts.map((x, i) => ({ value: x.id, label: `${i + 1}. ${x.title}` }))} className="mr-auto min-w-0" />
-        ) : (
-          <h2 className="mr-auto min-w-0 truncate pl-1 text-[15px] font-medium text-ink">{a.title}</h2>
-        )}
-        {shows && (
-          <Segmented small label="View" value={showing} onChange={pick} items={VIEWS} className="mx-1 shrink-0 !bg-paper" />
-        )}
-        {showing === "preview" && onPart && (
-          <button className={`icon-btn ${picking ? "!bg-blue !text-black" : ""}`} aria-pressed={picking} onClick={() => setPicking((p) => !p)} aria-label="Select a part for your message" title="Select a part for your message">
-            <SquareDashedMousePointer className="size-4" />
-          </button>
-        )}
-        {showing === "preview" && !PAPERS.includes(a.view!) && (
-          <button className="icon-btn" onClick={() => setRun((r) => r + 1)} aria-label="Run again" title="Run again">
-            <RotateCw className="size-4" />
-          </button>
-        )}
-        {edits[key] !== undefined && (!file || showing === "code") && (
-          <button className="icon-btn" onClick={() => onEdit(key, null)} aria-label="Undo my edits" title="Undo my edits">
-            <Undo2 className="size-4" />
-          </button>
-        )}
-        <button
-          className="icon-btn"
-          aria-label="Copy code"
-          title="Copy code"
-          onClick={() =>
-            navigator.clipboard.writeText(code).then(() => {
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1400)
-            })
-          }
-        >
-          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+      {top}
+      <div className={TOOLBAR}>
+        <button type="button" className="icon-btn shrink-0" disabled={showing !== "preview" || PAPERS.includes(a.view)} onClick={() => setRun((r) => r + 1)} aria-label="Run again" title="Run again">
+          <RotateCw className="size-4" />
         </button>
-        {browser && (
-          <button className="icon-btn max-sm:hidden" onClick={() => onOpen("browser")} aria-label="Browser" title="Browser">
-            <Globe className="size-4" />
-          </button>
-        )}
-        {fullScreen}
-        <div className="ml-1.5">
-          <SaveMenu
-            artifact={a}
-            code={code}
-            open={file && { files: files!, path: file.path }}
-            onPrint={() => {
-              pick("preview")
-              setPrints((n) => n + 1)
-            }}
-          />
+        <div className={`${PILL} justify-center px-3 @max-md:invisible`}>
+          <span className="truncate" title={place}>
+            {a.files ? a.folder : place}
+            {a.files && showing === "code" && file && <span className="text-[var(--faint)]">/{file.path}</span>}
+          </span>
         </div>
-        <Close small className="ml-1.5" onClick={onClose} />
+        {onPart && <PickButton on={picking} disabled={showing !== "preview"} onClick={() => setPicking((p) => !p)} />}
+        {shows && <Segmented small label="View" value={showing} onChange={pick} items={VIEWS} className="mx-1 shrink-0 !bg-paper !p-0.5" />}
+        <SaveMenu
+          artifact={a}
+          code={code}
+          open={file && { files: files!, path: file.path }}
+          onPrint={() => {
+            pick("preview")
+            setPrints((n) => n + 1)
+          }}
+        />
+        <More code={code} onUndo={edits[key] !== undefined && (!file || showing === "code") ? () => onEdit(key, null) : undefined} />
       </div>
       {showing === "preview" ? (
         <Preview key={`${a.id}-${run}`} artifact={a} code={file ? "" : code} files={files} parts={parts} onFix={onFix} onRun={onRun} onWeb={onWeb} picking={picking} onPicked={(p) => { setPicking(false); if (p) onPart?.(p, `“${a.title}”, which you made in this chat`) }} prints={prints} printed={printed} />

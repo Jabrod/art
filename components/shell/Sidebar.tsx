@@ -63,7 +63,7 @@ export function Sidebar() {
       {sidebarOpen ? (
         <Panel className="vt-sidebar w-[264px] max-md:hidden" onClose={() => morph(() => setSidebar(false))} />
       ) : (
-        <div className="vt-sidebar flex w-14 shrink-0 flex-col items-center gap-2 bg-paper-2 py-3 max-md:hidden">
+        <div className="vt-sidebar flex w-14 shrink-0 flex-col items-center gap-2 bg-paper-2 py-2.5 max-md:hidden">
           <button onClick={() => morph(() => setSidebar(true))} className="icon-btn" aria-label="Open sidebar" title="Open sidebar">
             <PanelLeftOpen className="size-4" />
           </button>
@@ -134,7 +134,7 @@ function Panel({ className, onClose, drawer }: { className: string; onClose: () 
 
   return (
     <aside className={`flex shrink-0 flex-col bg-paper-2 ${className}`}>
-      <div className="flex items-center justify-between px-4 pb-2 pt-4">
+      <div className="flex h-13 shrink-0 items-center justify-between px-4">
         <Link href="/" aria-label="Jabrod Art Studio">
           <Logo />
         </Link>

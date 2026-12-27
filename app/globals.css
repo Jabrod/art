@@ -190,6 +190,7 @@ body {
 .sheet,
 .fade,
 .drawer,
+.drawer-right,
 .toast {
   animation: enter 300ms var(--ease-out) backwards;
 }
@@ -211,12 +212,16 @@ body {
 .drawer {
   --from: translateX(-100%);
 }
+.drawer-right {
+  --from: translateX(100%);
+}
 .toast {
   --from: translateX(28px);
 }
 [data-leaving],
 [data-leaving] .sheet,
-[data-leaving] .drawer {
+[data-leaving] .drawer,
+[data-leaving] .drawer-right {
   animation: leave 180ms var(--ease-out) forwards;
   pointer-events: none;
 }
@@ -566,6 +571,9 @@ body {
   }
   .icon-btn {
     @apply inline-grid size-8 place-items-center rounded-lg text-ink/75 transition-[background-color,color,transform] hover:bg-ink/10 hover:text-ink active:scale-90 disabled:opacity-40;
+  }
+  .icon-btn[aria-pressed="true"] {
+    @apply bg-ink/[0.13] text-ink;
   }
   .nav-item {
     @apply relative flex h-10 items-center gap-3 rounded-xl px-3 text-[14px] text-ink/80 transition-colors hover:text-ink;

@@ -139,7 +139,7 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
 
   return (
     <div className="relative h-full overflow-y-auto overflow-x-hidden scroll-thin" data-kind={kind}>
-      <Stage kind={kind} plain className="h-[min(64vh,560px)]" />
+      <Stage kind={kind} low className="h-[min(64vh,560px)]" />
       <div className="relative mx-auto max-w-6xl px-4 pb-20 pt-[clamp(96px,20vh,200px)] sm:px-6">
         <div className="mx-auto max-w-3xl">
           <h1 data-snow="title" className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>

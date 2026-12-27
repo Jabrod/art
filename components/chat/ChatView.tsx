@@ -5,13 +5,14 @@
  * all of them land here in order. Replies are on the server; media made in the chat is remembered by
  * lib/making.ts. What the assistant builds (pages, apps, drawings, programs) opens beside the chat.
  */
+import { createPortal } from "react-dom"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Clapperboard, FileText, Image as ImageIcon, Pencil, Plus, RefreshCw, Upload } from "lucide-react"
 import { BASE, useApp } from "@/lib/app-state"
 import { artifactsIn, gather, type Artifact } from "@/lib/artifacts"
 import { filesIn } from "@/lib/project"
 import type { AssetRef } from "@/lib/board"
-import { useBrowser } from "@/lib/browse"
+import { pageOf, useBrowser } from "@/lib/browse"
 import { firstAssets, assetsKey, keepChat, keptChat, loadChat, useKept } from "@/lib/kept"
 import { KIND, type StudioKind } from "@/lib/kinds"
 import { pickChat, pickImage, pickVideo, pickVoice, useMaker, videoModelChange } from "@/lib/maker"
@@ -24,6 +25,9 @@ import { Stage } from "@/components/studio/Stage"
 import { AppsDialog } from "./AppsDialog"
 import type { Part } from "@/lib/pick"
 import { ArtifactPanel, type RunState } from "./ArtifactPanel"
+import { Overview, type Source } from "./Overview"
+import { Toggles, TOP } from "./PanelBar"
+import { EFFORT } from "@/components/ui/ModelPicker"
 import { Sent } from "./Attach"
 import { buildRequest, Composer } from "./Composer"
 import { CopyButton, Markdown } from "./Markdown"
@@ -34,6 +38,8 @@ import { Asks, Work, type LogStep } from "./Steps"
 import { useExtras } from "./useExtras"
 
 const MODEL_KEY = "jabrod-art:chat-model"
+
+const OVERVIEW_KEY = "jabrod-art:overview"
 
 const editsKey = (chatId: string) => `jabrod-art:edits:${chatId}`
 const NONE: Making[] = []
@@ -77,6 +83,18 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const [streaming, setStreaming] = useState(false)
   const [model, setModel] = useState<string>(before?.model ?? "")
   const [openArtifact, setOpenArtifact] = useState<string | null>(null)
+  /** artifacts with a tab of their own in the panel */
+  const [tabbed, setTabbed] = useState<string[]>([])
+  const [wantsOverview, setWantsOverview] = useState(() => {
+    if (typeof window === "undefined") return false
+    try {
+      const kept = localStorage.getItem(OVERVIEW_KEY)
+      if (kept) return kept === "on"
+    } catch {}
+    return window.innerWidth >= 1280
+  })
+  const [sheet, setSheet] = useState(false)
+  const [bar, setBar] = useState<HTMLElement | null>(null)
   const [edits, setEdits] = useState<Record<string, string>>({})
   const made = useMaking((s) => (chatId ? s.chats[chatId] : undefined)) ?? NONE
   const settings = useMaker((s) => s.s)
@@ -96,9 +114,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const canBrowse = added.features.includes("browser")
   const openWeb = browser.open
   const showBrowser = useCallback((url?: string) => {
-    if (url) openWeb(url)
-    if (panelRef.current || window.innerWidth < 1024 || compact) setOpenArtifact("browser")
-    else morph(() => setOpenArtifact("browser"))
+    const id = openWeb(url)
+    if (panelRef.current || window.innerWidth < 1024 || compact) setOpenArtifact(id)
+    else morph(() => setOpenArtifact(id))
   }, [openWeb, compact])
   const extras = { ...added, onBrowser: canBrowse ? () => showBrowser() : undefined }
   const pickPart = useCallback((p: Part, of: string) => {
@@ -234,6 +252,60 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     else morph(show)
   }, [compact])
   const closeArtifact = useCallback(() => (window.innerWidth < 1024 || compact ? setOpenArtifact(null) : morph(() => setOpenArtifact(null))), [compact])
+
+  /** What the panel shows: a page of the browser, or an artifact. One that is gone gives way to the newest. */
+  const webTab = browser.tabs.find((t) => t.id === openArtifact)
+  const shownArtifact = openArtifact && !webTab ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
+  if (shownArtifact && !tabbed.includes(shownArtifact.id)) setTabbed([...tabbed, shownArtifact.id])
+  const tabs = [
+    ...tabbed.flatMap((id) => artifacts.find((a) => a.id === id) ?? []).map((a) => ({ id: a.id, title: a.title, view: a.view ?? ("script" as const), busy: !a.complete && streaming })),
+    ...browser.tabs.map((t) => ({ id: t.id, title: pageOf(t)?.title || pageOf(t)?.url.replace(/^https:\/\/|\/$/g, "") || "New tab", busy: t.coming !== undefined })),
+  ]
+  const closeTab = (id: string) => {
+    const at = tabs.findIndex((t) => t.id === id)
+    const next = tabs[at + 1] ?? tabs[at - 1]
+    const shown = id === (webTab?.id ?? shownArtifact?.id)
+    const drop = () => {
+      if (shown) setOpenArtifact(next?.id ?? null)
+      setTabbed((all) => all.filter((x) => x !== id))
+      browser.close(id)
+    }
+    if (shown && !next && window.innerWidth >= 1024 && !compact) morph(drop)
+    else drop()
+  }
+  // back to where the panel was, or else to the newest thing in it
+  const lastTab = useRef<string | null>(null)
+  if (openArtifact) lastTab.current = openArtifact
+  const canPanel = canBrowse || artifacts.length > 0
+  const togglePanel = () => {
+    if (openArtifact) return closeArtifact()
+    const back = tabs.find((t) => t.id === lastTab.current || lastTab.current?.startsWith(`${t.id}/`)) ? lastTab.current : (tabs.at(-1)?.id ?? artifacts.findLast((a) => a.view)?.id ?? artifacts.at(-1)?.id)
+    if (!back) return showBrowser()
+    if (window.innerWidth < 1024) setOpenArtifact(back)
+    else morph(() => setOpenArtifact(back))
+  }
+
+  // The overview: beside the chat where there is room, until the person puts it away; over it on small screens.
+  useEffect(() => setBar(document.getElementById("bar-tools")), [])
+  const closeSheet = useCallback(() => setSheet(false), [])
+  useEffect(() => {
+    if (!sheet) return
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && closeSheet()
+    document.addEventListener("keydown", esc)
+    return () => document.removeEventListener("keydown", esc)
+  }, [sheet, closeSheet])
+  const toggleOverview = () => {
+    if (window.innerWidth < 1024) return setSheet((s) => !s)
+    // it and the panel take turns in the same place
+    const on = openArtifact ? true : !wantsOverview
+    morph(() => {
+      setOpenArtifact(null)
+      setWantsOverview(on)
+    })
+    try {
+      localStorage.setItem(OVERVIEW_KEY, on ? "on" : "off")
+    } catch {}
+  }
 
   const edit = (id: string, code: string | null) => {
     const { [id]: _, ...rest } = edits
@@ -505,8 +577,6 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const lastMine = prior?.role === "user" && (prior.saved || !prior.id.startsWith("u-")) ? prior : undefined
   const [view, setView] = useState<CardAsset | null>(null)
 
-  // chat has a picture behind it; its prompt makes a picture
-  const useCaption = useCallback((p: string) => compose(kind === "chat" ? "image" : kind, p), [compose, kind])
   const picked = useMemo(() => ({ chat: model, image: pickImage(models, settings)?.model.id, video: pickVideo(models, settings)?.model.id, audio: pickVoice(models, settings)?.model.id }), [model, models, settings])
   const pickFromWall = useCallback(
     (k: StudioKind, id: string) => {
@@ -522,6 +592,18 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     [setMaker, models],
   )
   const panel = usePresence(compact ? openArtifact : null)
+  const drawer = usePresence(sheet)
+  const title = useApp((s) => s.chats.find((c) => c.id === chatId)?.title) ?? "New chat"
+  const { sentFiles, media, sources } = useMemo(() => {
+    const files = new Map<string, NonNullable<ChatMessage["files"]>[number]>()
+    const pages = new Map<string, Source>()
+    for (const m of messages) {
+      for (const f of m.files ?? []) files.set(`${f.kind} ${f.name}`, f)
+      for (const s of m.steps ?? []) if (s.url && s.state === "done") pages.set(s.url, { url: s.url, title: s.text })
+    }
+    const media: CardAsset[] = [...messages.flatMap((m) => m.assets ?? []), ...made.flatMap((m) => m.assets.map((a) => ({ ...a, prompt: m.prompt })))]
+    return { sentFiles: [...files.values()], media: media.reverse(), sources: [...pages.values()] }
+  }, [messages, made])
   const openId = compact ? panel.shown : openArtifact
 
   const composer = (
@@ -543,8 +625,14 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     />
   )
 
-  const panelEl = openId && (openId === "browser" || artifacts.length > 0) ? (
+  const toggles = (big?: boolean) => <Toggles big={big} overview={big ? sheet : wantsOverview && !openArtifact} panel={Boolean(openArtifact)} onOverview={empty ? undefined : toggleOverview} onPanel={canPanel ? togglePanel : undefined} />
+
+  const panelEl = openId && (browser.tabs.some((t) => t.id === openId) || artifacts.length > 0) ? (
     <ArtifactPanel
+      tabs={tabs}
+      onCloseTab={closeTab}
+      onNew={canBrowse ? () => showBrowser() : undefined}
+      toggles={toggles()}
       browser={canBrowse ? browser : undefined}
       onPart={extras.features.includes("files") ? pickPart : undefined}
       onWeb={(url) => (canBrowse ? showBrowser(url) : window.open(url, "_blank", "noopener"))}
@@ -575,7 +663,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       <div className="relative flex h-full" {...drop}>
       {layers}
       <div className="relative h-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden scroll-thin [scrollbar-width:none]" data-kind={kind}>
-        <Stage kind={kind} onUse={useCaption} className="h-[min(74vh,720px)]" />
+        <Stage kind={kind} className="h-[min(74vh,720px)]" />
         <div className="pointer-events-none relative mx-auto max-w-4xl px-4 pb-20 pt-[clamp(140px,30vh,320px)] sm:px-6 [&>*]:pointer-events-auto">
           <h1 key={kind} data-snow="title" className="rise font-display pb-7 text-5xl sm:text-7xl">
             {KIND[kind].title}
@@ -591,10 +679,55 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       </div>
     )
 
+  const options = pickChat(chosen, settings)
+  const overview = (over?: boolean) => (
+    <Overview
+      model={chosen?.label}
+      effort={options.effort && (EFFORT[options.effort] ?? options.effort)}
+      thinking={options.thinking}
+      onModel={() => {
+        setSheet(false)
+        setKind("chat")
+        // the picker is the message box's own
+        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".vt-composer [aria-haspopup=dialog][aria-label^='Model']")?.click())
+      }}
+      extras={extras}
+      files={sentFiles}
+      artifacts={artifacts}
+      edits={edits}
+      runs={runs}
+      media={media}
+      sources={sources}
+      onOpen={(id) => {
+        setSheet(false)
+        if (over) setOpenArtifact(id)
+        else morph(() => setOpenArtifact(id))
+      }}
+      onView={setView}
+      onSource={(url) => {
+        setSheet(false)
+        if (canBrowse) showBrowser(url)
+        else window.open(url, "_blank", "noopener")
+      }}
+      toggles={toggles()}
+      sheet={over}
+      leaving={drawer.leaving}
+      onClose={closeSheet}
+    />
+  )
+
   return (
     <div className="relative flex h-full" {...drop}>
       {layers}
       <div className="flex min-w-0 flex-1 flex-col">
+        {!compact && (
+          <header className={`${TOP} max-md:hidden`}>
+            <h1 className="mr-auto min-w-0 truncate pl-1.5 text-[14px] font-medium text-ink">{title}</h1>
+            {/* they move to whatever is beside the chat, so they never leave the corner */}
+            <span className={openArtifact || wantsOverview ? "contents lg:hidden" : "contents"}>{toggles()}</span>
+          </header>
+        )}
+        {!compact && bar && createPortal(toggles(true), bar)}
         <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto scroll-thin">
           <div className={`mx-auto w-full ${compact ? "px-4 py-4" : "max-w-3xl px-4 py-8 sm:px-6"}`}>
             {loading && (
@@ -698,6 +831,8 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         <div className={compact ? "p-2.5 pt-1" : "mx-auto w-full max-w-3xl px-3 pb-3 pt-1 sm:px-6 sm:pb-5"}>{composer}</div>
       </div>
       <Lightbox asset={view} onClose={() => setView(null)} />
+      {!compact && wantsOverview && !openArtifact && <div className="contents max-lg:hidden">{overview()}</div>}
+      {!compact && drawer.shown && overview(true)}
       {panelEl}
     </div>
   )

@@ -77,7 +77,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link href="/" onClick={newChat} className="px-1" aria-label="Jabrod Art Studio">
           <Logo />
         </Link>
-        <Link href="/" onClick={newChat} className="ml-auto grid size-10 place-items-center rounded-full bg-ink text-on transition-transform active:scale-90" aria-label="New chat">
+        {/* a chat puts its own buttons here */}
+        <span id="bar-tools" className="ml-auto flex items-center gap-1 pr-1" />
+        <Link href="/" onClick={newChat} className="grid size-10 place-items-center rounded-full bg-ink text-on transition-transform active:scale-90" aria-label="New chat">
           <Plus className="size-5" />
         </Link>
       </header>

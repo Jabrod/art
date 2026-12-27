@@ -3,9 +3,10 @@
 import { memo, useMemo, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
-import { AppWindow, Check, Copy, FileCode2, FileText, FolderCode, ImageIcon, Presentation, Shapes, SquareTerminal, Table2 } from "lucide-react"
-import { artifactOf, type ArtifactView } from "@/lib/artifacts"
+import { AppWindow, Check, Copy, FileCode2, FolderCode, ImageIcon } from "lucide-react"
+import { artifactOf } from "@/lib/artifacts"
 import { filesIn } from "@/lib/project"
+import { VIEW_ICON } from "./PanelBar"
 
 export function CopyButton({ text, className = "" }: { text: string; className?: string }) {
   const [done, setDone] = useState(false)
@@ -57,7 +58,6 @@ function Picture({ src, alt }: { src?: string; alt?: string }) {
   )
 }
 
-const VIEW_ICON: Record<ArtifactView, typeof AppWindow> = { html: AppWindow, react: AppWindow, svg: Shapes, script: SquareTerminal, python: SquareTerminal, markdown: FileText, table: Table2, slides: Presentation, project: FolderCode }
 
 /**
  * Chat Markdown. ```prompt blocks are generation prompts the assistant wrote; `renderPrompt` turns
