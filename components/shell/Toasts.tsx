@@ -10,13 +10,11 @@ export function Toasts() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`rise pointer-events-auto flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm leading-6 shadow-[var(--lift)] ${
-            t.tone === "error" ? "border-[var(--line-strong)] bg-paper-2" : t.tone === "ok" ? "border-[var(--line-strong)] bg-paper-2" : "border-[var(--line-strong)] bg-paper-2"
-          }`}
+          data-kind={t.tone === "error" ? "image" : t.tone === "ok" ? "video" : "chat"}
+          className="on-kind rise pointer-events-auto flex items-start gap-3 rounded-2xl bg-(--kind) px-4 py-3 text-sm font-medium leading-6 text-on shadow-[var(--lift-high)]"
         >
-          <span className={`mt-2 size-1.5 shrink-0 rounded-full ${t.tone === "error" ? "bg-ink/50" : t.tone === "ok" ? "bg-ink/50" : "bg-ink/50"}`} />
-          <p className="flex-1 text-ink/90">{t.text}</p>
-          <button onClick={() => dismiss(t.id)} className="-mr-1 rounded-lg p-1 text-[var(--faint)] hover:text-ink" aria-label="Dismiss">
+          <p className="flex-1">{t.text}</p>
+          <button onClick={() => dismiss(t.id)} className="-mr-1 rounded-lg p-1 text-on hover:bg-on/15" aria-label="Dismiss">
             <X className="size-3.5" />
           </button>
         </div>

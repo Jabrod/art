@@ -14,8 +14,8 @@ export class ArtError extends Error {
 export interface Me {
   signedIn: boolean
   user?: { name: string; email: string }
-  /** Credits this month: Art's free allowance, plus JBD Pro's pool for Pro members. */
-  /** plan: "Free", "Plus" or "Pro"; pro: any paid plan; video: the plan has AI video */
+  /** Credits this month. */
+  /** plan: "Free", "Plus" or "Pro"; video: this account can make video now (lib/maker.ts videoLocked, isPaid) */
   credits?: { used: number; limit: number; left: number; pro: boolean; plan?: string; video?: boolean }
   /** Whether this person has JBD signed in on a computer (Open JBD vs Download JBD). */
   jbd?: { hasDevice: boolean }
@@ -63,6 +63,8 @@ export interface VideoModel {
 }
 
 export interface VoiceModel {
+  /** not in the API yet */
+  vendor?: string
   id: string
   label: string
   voices: string[]
@@ -77,6 +79,18 @@ export interface ChatModel {
   vendor: string
   tier: "fast" | "smart"
   default?: boolean
+  /** Effort levels this model takes, lowest first. Absent = it has none, and no control shows. */
+  efforts?: string[]
+  /** The level it uses when none is picked. */
+  effort?: string
+  /** The model can think before it answers, and thinking can be switched on and off. */
+  thinking?: boolean
+}
+
+/** Sent with a chat message, only when the model's entry above says it takes them. */
+export interface ChatOptions {
+  effort?: string
+  thinking?: boolean
 }
 
 export interface Models {
@@ -167,10 +181,10 @@ export interface BoardStore {
   videoStatus(job: string, boardId: string | null, prompt?: string): Promise<VideoStatus>
   listAssets(kind?: MediaKind, before?: string): Promise<LibraryAsset[]>
   listChats(opts?: { q?: string; boardId?: string }): Promise<Chat[]>
-  createChat(opts: { model?: string; boardId?: string | null }): Promise<Chat>
+  createChat(opts: { model?: string; boardId?: string | null; title?: string }): Promise<Chat>
   getChat(id: string): Promise<{ chat: Chat; messages: ChatMessage[] }>
   updateChat(id: string, change: { title?: string; model?: string }): Promise<Chat>
   deleteChat(id: string): Promise<void>
   /** Sends a message and streams the reply into onDelta. Resolves with the chat's title. */
-  sendMessage(chatId: string, content: string, model: string, onDelta: (text: string) => void, signal?: AbortSignal): Promise<{ title: string }>
+  sendMessage(chatId: string, content: string, model: string, onDelta: (text: string) => void, signal?: AbortSignal, options?: ChatOptions): Promise<{ title: string }>
 }

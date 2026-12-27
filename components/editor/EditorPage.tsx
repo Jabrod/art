@@ -13,6 +13,7 @@ import { FolderOpen, Loader2, Save, X } from "lucide-react"
 import { BASE, useApp } from "@/lib/app-state"
 import { probeFile } from "@/lib/media"
 import { store, type LibraryAsset } from "@/lib/store"
+import { KindArt } from "@/components/ui/KindArt"
 
 interface FilmCraft {
   importUrl(url: string, name?: string): Promise<unknown>
@@ -117,20 +118,19 @@ export function EditorPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--line)] px-3">
-        <span className="text-[14px] font-medium text-ink">Editor</span>
-        <span className="text-[12px] text-[var(--faint)]">Video editor</span>
+      <div className="on-kind flex min-h-12 shrink-0 flex-wrap items-center gap-2 bg-(--kind) px-3 py-1.5 text-on">
+        <h1 className="text-[16px] font-semibold">Editor</h1>
         <div className="ml-auto flex items-center gap-2">
           {busy && (
-            <span className="flex items-center gap-1.5 text-[12px] text-[var(--muted)]">
+            <span className="flex items-center gap-1.5 text-[12.5px] font-medium">
               <Loader2 className="size-3.5 animate-spin" /> {busy}
             </span>
           )}
-          <button className="btn-ghost !h-8" disabled={!ready} onClick={showPicker}>
-            <FolderOpen className="size-3.5" /> Open from Library
+          <button className="chip-on disabled:cursor-not-allowed disabled:opacity-60" disabled={!ready} onClick={showPicker}>
+            <FolderOpen className="size-3.5" /> Open<span className="max-sm:hidden"> from Library</span>
           </button>
-          <button className="btn-ghost !h-8" disabled={!ready} onClick={showExports}>
-            <Save className="size-3.5" /> Save export to Library
+          <button className="chip-on disabled:cursor-not-allowed disabled:opacity-60" disabled={!ready} onClick={showExports}>
+            <Save className="size-3.5" /> Save<span className="max-sm:hidden"> export to Library</span>
           </button>
         </div>
       </div>
@@ -138,17 +138,18 @@ export function EditorPage() {
       <div className="relative min-h-0 flex-1">
         <iframe ref={frame} src={`${BASE}/editor-app/index.html`} title="Editor" className="absolute inset-0 h-full w-full border-0 bg-paper" allow="autoplay; clipboard-read; clipboard-write" />
         {!ready && (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-paper text-[13px] text-[var(--muted)]">
-            <span className="flex items-center gap-2">
-              <Loader2 className="size-4 animate-spin" /> Starting the editor
-            </span>
+          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-paper p-6" role="status">
+            <div className="w-full max-w-[340px] text-center">
+              <KindArt kind="edit" className="aspect-[16/10] w-full rounded-3xl" />
+              <p className="font-display mt-6 text-2xl">Opening the Editor</p>
+            </div>
           </div>
         )}
-        <p className="absolute inset-x-0 bottom-0 bg-paper-2 px-4 py-2 text-center text-[12px] text-[var(--muted)] md:hidden">Editing works best on a computer; on a phone the editor is cramped and slower.</p>
+        <p className="absolute inset-x-0 bottom-0 bg-paper-2 px-4 py-2 text-center text-[12px] text-[var(--muted)] md:hidden">Editing works best on a computer.</p>
       </div>
 
       {(picker || exports) && (
-        <div className="fixed inset-0 z-[90] grid place-items-center bg-ink/25 p-4" onMouseDown={(e) => e.target === e.currentTarget && (setPicker(null), setExports(null))}>
+        <div className="fixed inset-0 z-[90] grid place-items-center bg-black/65 p-4" onMouseDown={(e) => e.target === e.currentTarget && (setPicker(null), setExports(null))}>
           <div className="rise w-full max-w-lg rounded-2xl border border-[var(--line-strong)] bg-paper-2 p-5 shadow-[var(--lift-high)]" role="dialog" aria-modal="true">
             <div className="flex items-center justify-between">
               <p className="text-[15px] font-medium text-ink">{picker ? "Open from your Library" : "Save an export to your Library"}</p>
@@ -165,15 +166,15 @@ export function EditorPage() {
                     setPicker(null)
                     openUrl(a.url, a.name ?? `${a.kind}-${a.id.slice(0, 6)}`)
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13px] text-ink/85 hover:bg-ink/[0.05]"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13px] text-ink/90 hover:bg-ink/10"
                 >
-                  <span className="w-12 shrink-0 text-[11px] text-[var(--faint)]">{a.kind}</span>
+                  <span data-kind={a.kind} className="w-12 shrink-0 text-[12px] font-medium text-(--kind)">{a.kind === "audio" ? "Voice" : a.kind === "image" ? "Image" : "Video"}</span>
                   <span className="min-w-0 flex-1 truncate">{a.name ?? a.prompt ?? a.id}</span>
                 </button>
               ))}
               {exports?.length === 0 && <p className="py-6 text-center text-[13px] leading-6 text-[var(--faint)]">No exports yet. Export from the editor (File, then Export), then save it here.</p>}
               {exports?.map((x) => (
-                <button key={x.path} onClick={() => saveToLibrary(x.path)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13px] text-ink/85 hover:bg-ink/[0.05]">
+                <button key={x.path} onClick={() => saveToLibrary(x.path)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13px] text-ink/90 hover:bg-ink/10">
                   <span className="min-w-0 flex-1 truncate">{x.path}</span>
                   <span className="shrink-0 font-mono text-[11px] text-[var(--faint)]">{(x.size / 1024 / 1024).toFixed(1)} MB</span>
                 </button>

@@ -1,78 +1,90 @@
 "use client"
 
-import { memo } from "react"
-import { Download, Maximize2, RotateCcw, Scissors } from "lucide-react"
+import { memo, useEffect } from "react"
+import { Download, RotateCcw, Scissors, X } from "lucide-react"
 import { editorHref } from "@/lib/editor"
 import type { AssetRef } from "@/lib/board"
-import { downloadAsset, fmtDuration, useAssetUrl } from "@/lib/media"
+import { downloadAsset, useAssetUrl } from "@/lib/media"
+import { AudioPlayer } from "@/components/ui/AudioPlayer"
 import { BoardPicker } from "@/components/ui/BoardPicker"
 
 export interface CardAsset extends AssetRef {
   prompt?: string
 }
 
-/** One result in a studio or the Library: the media, and its actions on hover/focus. */
-export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse }: { asset: CardAsset; onOpen?: () => void; onReuse?: (prompt: string) => void }) {
+const ACTION = "icon-btn !bg-black/65 !text-white hover:!bg-black/85"
+
+/** One result in a studio, a chat or the Library: the media, and its actions (on hover or focus; always on touch screens). */
+export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, bare, develop, fill }: { asset: CardAsset; onOpen?: () => void; onReuse?: (prompt: string) => void; /** the media alone; its actions are elsewhere */ bare?: boolean; /** arrives like a print developing */ develop?: boolean; /** takes its parent's size */ fill?: boolean }) {
   const url = useAssetUrl(asset)
-  const ratio = asset.width && asset.height ? `${asset.width} / ${asset.height}` : asset.kind === "video" ? "16 / 9" : asset.kind === "audio" ? "auto" : "1 / 1"
-  return (
-    <figure className="group relative overflow-hidden rounded-2xl border border-[var(--line)] bg-paper-2">
-      {asset.kind === "audio" ? (
-        <div className="flex flex-col gap-3 p-4">
-          <div className="flex items-center justify-between">
-            <span className="label !text-ink/60">Audio</span>
-            <span className="font-mono text-[11px] text-[var(--faint)]">{fmtDuration(asset.durationMs)}</span>
-          </div>
-          {asset.prompt && <p className="line-clamp-3 text-[13.5px] leading-5 text-ink/80">{asset.prompt}</p>}
-          {url && <audio src={url} controls preload="metadata" className="h-9 w-full" />}
-        </div>
-      ) : (
-        <div className="relative w-full" style={{ aspectRatio: ratio }}>
-          {url &&
-            (asset.kind === "image" ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={url} alt={asset.prompt ?? asset.name ?? "Generated image"} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-            ) : (
-              <video src={url} controls preload="metadata" playsInline className="absolute inset-0 h-full w-full bg-black object-contain" />
-            ))}
-        </div>
-      )}
-      <figcaption className={`flex items-center gap-1.5 p-2 ${asset.kind === "audio" ? "border-t border-[var(--line)]" : "absolute inset-x-0 top-0 justify-end bg-gradient-to-b from-black/60 to-transparent opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"}`}>
-        {asset.kind === "audio" && <span className="mr-auto truncate text-[11.5px] text-[var(--faint)]">{asset.name}</span>}
-        {asset.prompt && onReuse && (
-          <button className="icon-btn bg-black/40 backdrop-blur" title="Use this prompt" aria-label="Use this prompt" onClick={() => onReuse(asset.prompt!)}>
-            <RotateCcw className="size-3.5" />
-          </button>
-        )}
-        {onOpen && asset.kind === "image" && (
-          <button className="icon-btn bg-black/40 backdrop-blur" title="View" aria-label="View" onClick={onOpen}>
-            <Maximize2 className="size-3.5" />
-          </button>
-        )}
-        {asset.kind !== "image" && !asset.url.startsWith("idb:") && (
-          <a className="icon-btn bg-black/40 backdrop-blur" title="Open in Editor" aria-label="Open in Editor" href={editorHref(asset)}>
-            <Scissors className="size-3.5" />
-          </a>
-        )}
-        <button className="icon-btn bg-black/40 backdrop-blur" title="Download" aria-label="Download" onClick={() => downloadAsset(asset)}>
-          <Download className="size-3.5" />
+  const ratio = asset.width && asset.height ? `${asset.width} / ${asset.height}` : asset.kind === "video" ? "16 / 9" : "1 / 1"
+  const actions = (
+    <>
+      {asset.prompt && onReuse && (
+        <button className={ACTION} title="Use this prompt" aria-label="Use this prompt" onClick={() => onReuse(asset.prompt!)}>
+          <RotateCcw className="size-4" />
         </button>
-        <BoardPicker items={() => [{ asset, prompt: asset.prompt }]} label="" className="icon-btn bg-black/40 backdrop-blur" align="right" />
-      </figcaption>
+      )}
+      {!asset.url.startsWith("idb:") && (
+        <a className={ACTION} title="Open in Editor" aria-label="Open in Editor" href={editorHref(asset)}>
+          <Scissors className="size-4" />
+        </a>
+      )}
+      <button className={ACTION} title="Download" aria-label="Download" onClick={() => downloadAsset(asset)}>
+        <Download className="size-4" />
+      </button>
+      <BoardPicker items={() => [{ asset, prompt: asset.prompt }]} label="" className={ACTION} align="right" />
+    </>
+  )
+  if (asset.kind === "audio")
+    return (
+      <figure data-kind="audio" className="rounded-2xl bg-paper-2 p-3">
+        {url && <AudioPlayer src={url} durationMs={asset.durationMs} label={asset.prompt ?? asset.name} />}
+        <figcaption className="mt-2 flex items-end gap-1.5">
+          <span className="line-clamp-2 min-w-0 flex-1 px-1 text-[13.5px] leading-5 text-ink/90">{asset.prompt ?? asset.name}</span>
+          {actions}
+        </figcaption>
+      </figure>
+    )
+  return (
+    <figure data-kind={asset.kind} className={`group relative overflow-hidden rounded-2xl bg-paper-3 ${fill ? "h-full w-full" : ""}`} style={fill ? undefined : { aspectRatio: ratio }}>
+      {url &&
+        (asset.kind === "image" ? (
+          <button type="button" onClick={onOpen} disabled={!onOpen} className="absolute inset-0 focus-visible:-outline-offset-4" aria-label={`View ${asset.prompt ?? asset.name ?? "image"}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={url} alt="" loading="lazy" decoding="async" className={`h-full w-full object-cover ${develop ? "develop" : ""}`} />
+          </button>
+        ) : (
+          <video src={url} controls preload="metadata" playsInline aria-label={asset.prompt ?? asset.name} className={`absolute inset-0 h-full w-full bg-black object-contain ${develop ? "develop" : ""}`} />
+        ))}
+      {!bare && <figcaption className="absolute right-2 top-2 flex gap-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">{actions}</figcaption>}
     </figure>
   )
 })
 
 export function Lightbox({ asset, onClose }: { asset: CardAsset | null; onClose: () => void }) {
   const url = useAssetUrl(asset ?? undefined)
+  useEffect(() => {
+    if (!asset) return
+    const back = document.activeElement as HTMLElement | null
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose()
+    document.addEventListener("keydown", esc)
+    return () => {
+      document.removeEventListener("keydown", esc)
+      back?.focus()
+    }
+  }, [asset, onClose])
   if (!asset) return null
   return (
-    <div className="fixed inset-0 z-[90] grid place-items-center bg-ink/70 p-6 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label="Image preview" onKeyDown={(e) => e.key === "Escape" && onClose()} tabIndex={-1}>
+    <div className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 bg-black/90 p-4 sm:p-8" onClick={onClose} role="dialog" aria-modal="true" aria-label="Image">
+      <button autoFocus className={`${ACTION} !fixed right-4 top-4 !size-10`} aria-label="Close" onClick={onClose}>
+        <X className="size-5" />
+      </button>
       {url && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt={asset.prompt ?? ""} className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl" />
+        <img src={url} alt={asset.prompt ?? ""} className="develop min-h-0 max-w-full rounded-2xl object-contain" />
       )}
-      {asset.prompt && <p className="absolute bottom-6 left-1/2 max-w-2xl -translate-x-1/2 rounded-2xl bg-black/60 px-4 py-2 text-center text-[13px] leading-5 text-ink/85">{asset.prompt}</p>}
+      {asset.prompt && <p className="max-w-2xl shrink-0 text-center text-[14px] leading-6 text-white/90">{asset.prompt}</p>}
     </div>
   )
 }

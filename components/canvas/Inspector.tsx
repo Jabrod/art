@@ -7,13 +7,13 @@ import { promptFor, type NodeKind } from "@/lib/board"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { replaceWithFile } from "@/lib/generate"
 import { downloadAsset } from "@/lib/media"
-import { KIND_COLOR, KIND_LABEL } from "@/lib/nodes"
+import { KIND_LABEL } from "@/lib/nodes"
 import { useBoard, type FlowNode } from "@/lib/useBoard"
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="label !text-[9.5px]">{label}</span>
+      <span className="label">{label}</span>
       <div className="mt-1.5">{children}</div>
     </label>
   )
@@ -61,15 +61,14 @@ export function Inspector({ node }: { node: FlowNode }) {
   if (kind === "audio" && sm) cost = Math.max(1, (sm.creditsPer1k * [...runPrompt].length) / 1000)
 
   return (
-    <div className="rise absolute bottom-3 right-3 top-[68px] z-10 flex w-[280px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-paper-2/95 shadow-[var(--lift)]" aria-label={`${KIND_LABEL[kind]} settings`}>
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--line)] px-4">
-        <span className="size-2 rounded-full" style={{ background: KIND_COLOR[kind] }} />
-        <span className="text-[13px] text-ink">{KIND_LABEL[kind]}</span>
+    <div data-kind={kind} className="rise absolute bottom-3 right-3 top-[68px] z-10 flex w-[280px] flex-col overflow-hidden rounded-2xl bg-paper-2 shadow-[var(--lift-high)] max-md:left-3 max-md:top-auto max-md:max-h-[46%] max-md:w-auto" aria-label={`${KIND_LABEL[kind]} settings`}>
+      <div className="on-kind flex h-11 shrink-0 items-center gap-2 bg-(--kind) px-4 text-on">
+        <span className="text-[14px] font-semibold">{KIND_LABEL[kind]}</span>
         <div className="ml-auto flex">
-          <button className="icon-btn" onClick={() => useBoard.getState().duplicateSelected()} aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)">
+          <button className="icon-btn !text-on hover:!bg-on/15" onClick={() => useBoard.getState().duplicateSelected()} aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)">
             <Copy className="size-3.5" />
           </button>
-          <button className="icon-btn hover:!text-ink/60" onClick={() => useBoard.getState().removeNodes([node.id])} aria-label="Delete (Del)" title="Delete (Del)">
+          <button className="icon-btn !text-on hover:!bg-on/15" onClick={() => useBoard.getState().removeNodes([node.id])} aria-label="Delete (Del)" title="Delete (Del)">
             <Trash2 className="size-3.5" />
           </button>
         </div>
@@ -104,7 +103,7 @@ export function Inspector({ node }: { node: FlowNode }) {
             {vm.audio && (
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-[13px] text-ink/85">
                 Generate sound
-                <input type="checkbox" checked={Boolean(d.audio)} onChange={(e) => set({ audio: e.target.checked })} className="size-4 accent-[#f3eee2]" />
+                <input type="checkbox" checked={Boolean(d.audio)} onChange={(e) => set({ audio: e.target.checked })} className="size-4 accent-(--kind)" />
               </label>
             )}
           </>
@@ -126,10 +125,10 @@ export function Inspector({ node }: { node: FlowNode }) {
           <>
             <Row label={kind === "audio" ? "Will speak" : "Will generate from"}>
               <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[var(--line)] bg-paper-3 p-3 text-[12.5px] leading-5 text-ink/80 scroll-thin">
-                {runPrompt || <span className="text-[var(--faint)]">Nothing yet. Type in the node's prompt line, or connect a Prompt node.</span>}
+                {runPrompt || <span className="text-[var(--faint)]">Nothing yet</span>}
               </p>
             </Row>
-            <p className="font-mono text-[11px] text-[var(--faint)]">Cost: {creditLabel(cost)}</p>
+            <p className="text-[13px] text-[var(--muted)]">{creditLabel(cost)}</p>
             <div className="flex flex-wrap gap-2 pt-1">
               <button className="btn-ghost !h-8" onClick={() => fileRef.current?.click()}>
                 <Upload className="size-3.5" /> {d.asset ? "Replace" : "Upload"}
@@ -153,8 +152,6 @@ export function Inspector({ node }: { node: FlowNode }) {
             />
           </>
         )}
-        {(kind === "prompt" || kind === "note") && <p className="text-[12.5px] leading-5 text-[var(--muted)]">{kind === "prompt" ? "Connect this prompt (drag from its right dot) into image, video or audio nodes. Several prompts can feed one node; they're joined in the order you connected them." : "Notes are for you. Connect one into a generator to add it to the prompt."}</p>}
-        {kind === "export" && <p className="text-[12.5px] leading-5 text-[var(--muted)]">Everything connected here can be downloaded together, or opened in the Editor to cut the clips, voice and images into a finished video.</p>}
       </div>
     </div>
   )

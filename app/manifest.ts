@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next"
 /**
  * The installable Studio (served at /studio/manifest.webmanifest because of basePath). Scope and
  * start URL are the studio only, so the installed window never covers the rest of art.jabrod.com.
- * Icons: public/icons/ (the Jabrod mark in cream on the studio's near-black).
+ * Icons: public/icons/ (the Jabrod mark in cream on the studio's dark ground).
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -14,8 +14,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/studio",
     scope: "/studio",
     display: "standalone",
-    background_color: "#0a090c",
-    theme_color: "#0a090c",
+    background_color: "#17110a",
+    theme_color: "#17110a",
     icons: [
       { src: "/studio/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/studio/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

@@ -5,6 +5,7 @@
  * and toasts. Each page owns its own data beyond that.
  */
 import { create } from "zustand"
+import type { Room } from "@/lib/kinds"
 import { store, type Chat, type Credits, type Me, type Models } from "@/lib/store"
 
 export const BASE = "/studio"
@@ -41,6 +42,12 @@ interface AppState {
   toast(text: string, tone?: Toast["tone"]): void
   dismiss(id: number): void
   setSidebar(open: boolean): void
+  /** the sidebar as a drawer, on phones */
+  drawer: boolean
+  setDrawer(open: boolean): void
+  /** the kind the chat's composer is on, which lights the room (null: the page decides) */
+  room: Room | null
+  setRoom(room: Room | null): void
 }
 
 let toastId = 0
@@ -94,6 +101,10 @@ export const useApp = create<AppState>((set, get) => ({
   },
   dismiss: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
   setSidebar: (open) => set({ sidebarOpen: open }),
+  drawer: false,
+  setDrawer: (drawer) => set({ drawer }),
+  room: null,
+  setRoom: (room) => set({ room }),
 }))
 
 /** Credits a generation would cost, for buttons ("Generate · 2 credits"). */

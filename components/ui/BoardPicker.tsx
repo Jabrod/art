@@ -62,7 +62,7 @@ export function BoardPicker({ items, label = "Add to board", className = "btn-gh
       {open && (
         <div role="menu" className={`rise absolute z-50 w-64 ${below ? "top-full mt-2" : "bottom-full mb-2"} overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-paper-2 p-1.5 shadow-[var(--lift)] ${align === "right" ? "right-0" : "left-0"}`}>
           <button disabled={busy} onClick={() => add(null)} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] text-ink hover:bg-ink/[0.06]">
-            <Plus className="size-3.5 text-ink/60" /> New board
+            <Plus className="size-3.5" /> New board
           </button>
           <div className="my-1 h-px bg-[var(--line)]" />
           <div className="max-h-60 overflow-y-auto scroll-thin">

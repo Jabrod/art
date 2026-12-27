@@ -1,8 +1,14 @@
 "use client"
 
 import { useEffect } from "react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { Menu, Plus } from "lucide-react"
 import { useApp, pub } from "@/lib/app-state"
 import { startInstall } from "@/lib/install"
+import { KIND, STUDIO_KINDS, roomFor } from "@/lib/kinds"
+import { pollMaking } from "@/lib/making"
+import { Stage } from "@/components/studio/Stage"
 import { InstallButton } from "./InstallButton"
 import { PlansDialog } from "./PlansDialog"
 import { Sidebar } from "./Sidebar"
@@ -10,7 +16,9 @@ import { Toasts } from "./Toasts"
 
 /** The studio frame: sidebar, the page, toasts. Signed-out visitors see the sign-in screen. */
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { me, meError, loadMe, loadChats, loadModels } = useApp()
+  const { me, meError, loadMe, loadChats, loadModels, room, newChat, setDrawer } = useApp()
+  const at = roomFor(usePathname())
+  const light = at === "chat" ? (room ?? "chat") : at
 
   useEffect(() => {
     startInstall()
@@ -21,6 +29,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (me?.signedIn) loadChats()
   }, [me?.signedIn, loadChats])
+
+  // Clips being made in chats: checked every 5 s, whichever page is open.
+  useEffect(() => {
+    if (!me?.signedIn) return
+    const t = setInterval(pollMaking, 5000)
+    return () => clearInterval(t)
+  }, [me?.signedIn])
 
   // /studio?plans opens the plans dialog (links from JBD, emails, the website).
   useEffect(() => {
@@ -44,9 +59,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!me.signedIn) return <SignIn href={me.signInUrl ?? "/sign-in?next=/studio"} />
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-paper">
+    <div data-room={light} data-kind={light} className="room flex h-dvh w-full overflow-hidden bg-paper max-md:flex-col">
       <Sidebar />
-      <main className="relative min-w-0 flex-1">{children}</main>
+      <header className="room flex h-13 shrink-0 items-center gap-1 bg-paper-2 px-2 md:hidden">
+        <button className="icon-btn !size-10" onClick={() => setDrawer(true)} aria-label="Menu">
+          <Menu className="size-5" />
+        </button>
+        <Link href="/" onClick={newChat} className="flex items-center gap-1.5 text-[17px] font-medium lowercase tracking-[-0.03em]" aria-label="Jabrod Art Studio">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={pub("/brand/jabrod-mark.png")} alt="" className="h-6 w-auto" />
+          jabrod <span className="text-chat">art</span>
+        </Link>
+        <Link href="/" onClick={newChat} data-kind="chat" className="on-kind ml-auto grid size-10 place-items-center rounded-full bg-(--kind) text-on" aria-label="New chat">
+          <Plus className="size-5" />
+        </Link>
+      </header>
+      <main className="relative min-h-0 min-w-0 flex-1">{children}</main>
       <PlansDialog />
       <Toasts />
     </div>
@@ -57,7 +85,7 @@ function Loading() {
   return (
     <div className="grid h-dvh place-items-center bg-paper" aria-busy="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={pub("/brand/jabrod-mark.png")} alt="" className="mark-ink h-8 w-auto animate-pulse opacity-70 motion-reduce:animate-none" />
+      <img src={pub("/brand/jabrod-mark.png")} alt="" className="h-8 w-auto animate-pulse opacity-70 motion-reduce:animate-none" />
     </div>
   )
 }
@@ -76,29 +104,28 @@ function Centered({ title, body, action }: { title: string; body: string; action
 
 function SignIn({ href }: { href: string }) {
   return (
-    <div className="relative grid h-dvh place-items-center overflow-hidden bg-paper px-6">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={pub("/brand/jabrod-art-intro-poster.webp")} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25 blur-[2px]" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,var(--color-paper)_70%)]" />
-      <div className="rise relative max-w-lg text-center">
-        <div className="flex items-center justify-center gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={pub("/brand/jabrod-mark.png")} alt="Jabrod" className="mark-ink h-8 w-auto" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={pub("/brand/art-wordmark.png")} alt="Art" className="-mt-1 h-8 w-auto" />
-        </div>
-        <p className="label mt-8">Art Studio</p>
-        <h1 className="font-display mt-4 text-5xl sm:text-6xl">
-          Generate. <span className="brush-underline">Edit.</span>
+    <div data-kind="chat" className="relative h-dvh overflow-y-auto bg-paper">
+      <Stage className="h-dvh" />
+      <div className="relative flex min-h-dvh flex-col justify-end gap-8 p-6 pt-28 sm:p-12 lg:flex-row lg:items-end lg:justify-between">
+        <h1 aria-label="Jabrod Art Studio: chat, image, video, voice" className="font-display text-[clamp(3.6rem,13vh,8.5rem)] !leading-[0.92]">
+          {STUDIO_KINDS.map((k) => (
+            <span key={k} data-kind={k} className="block text-(--kind)" aria-hidden>
+              {KIND[k].label}
+            </span>
+          ))}
         </h1>
-        <p className="mx-auto mt-5 max-w-sm text-[15px] leading-7 text-[var(--muted)]">
-          Images, video and voice, together on one canvas.
-        </p>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <a href={href} className="btn-primary inline-flex">Sign in to Jabrod</a>
-          <InstallButton className="btn-ghost !h-10" />
+        <div className="lg:w-80">
+          <div className="flex items-center gap-2 text-2xl font-medium lowercase tracking-[-0.03em]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={pub("/brand/jabrod-mark.png")} alt="" className="h-8 w-auto" />
+            jabrod <span className="text-chat">art studio</span>
+          </div>
+          <a href={href} className="btn-primary mt-5 !h-12 w-full !text-[16px] focus-visible:!outline-ink">
+            Sign in to Jabrod
+          </a>
+          <InstallButton className="btn-ghost mt-2 !h-11 w-full" />
+          <p className="mt-4 text-[14px] text-[var(--muted)]">50 free AI credits a month</p>
         </div>
-        <p className="mt-4 text-xs text-[var(--faint)]">Free every month: 50 AI credits. Open source on GitHub.</p>
       </div>
     </div>
   )

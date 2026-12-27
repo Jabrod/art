@@ -9,7 +9,7 @@
  *     browser's own HTTP cache.
  * Bump VERSION to drop old caches.
  */
-const VERSION = "studio-v1"
+const VERSION = "studio-v2"
 const OFFLINE = "/studio/offline.html"
 const SHELL = [OFFLINE, "/studio/icons/icon-192.png"]
 

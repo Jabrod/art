@@ -4,23 +4,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Viewport } from "@xyflow/react"
 import { ArrowLeft, AudioLines, Check, Clapperboard, CloudOff, FileDown, Image as ImageIcon, Loader2, MessageSquare, NotebookPen, Redo2, Sparkles, Undo2, Upload, X } from "lucide-react"
-import { FRAME, type NodeKind } from "@/lib/board"
+import { FRAME, type AssetRef, type NodeKind } from "@/lib/board"
 import { useApp } from "@/lib/app-state"
 import { addFiles, pollVideos } from "@/lib/generate"
-import { KIND_COLOR, makeNode } from "@/lib/nodes"
+import { KIND_COLOR, makeNode, nodeForAsset } from "@/lib/nodes"
 import { useBoard } from "@/lib/useBoard"
 import { store } from "@/lib/store"
 import { ChatView } from "@/components/chat/ChatView"
+import { KindArt } from "@/components/ui/KindArt"
 import { Inspector } from "./Inspector"
 import { nodeTypes } from "./nodes"
 
-const PALETTE: { kind: NodeKind; label: string; key: string; icon: typeof ImageIcon; color: string }[] = [
-  { kind: "prompt", label: "Prompt", key: "P", icon: Sparkles, color: "text-ink/60" },
-  { kind: "image", label: "Image", key: "I", icon: ImageIcon, color: "text-ink/60" },
-  { kind: "video", label: "Video", key: "V", icon: Clapperboard, color: "text-ink/60" },
-  { kind: "audio", label: "Audio", key: "A", icon: AudioLines, color: "text-ink/60" },
-  { kind: "note", label: "Note", key: "N", icon: NotebookPen, color: "text-ink/80" },
-  { kind: "export", label: "Export", key: "E", icon: FileDown, color: "text-ink/60" },
+const PALETTE: { kind: NodeKind; label: string; key: string; icon: typeof ImageIcon }[] = [
+  { kind: "prompt", label: "Prompt", key: "P", icon: Sparkles },
+  { kind: "image", label: "Image", key: "I", icon: ImageIcon },
+  { kind: "video", label: "Video", key: "V", icon: Clapperboard },
+  { kind: "audio", label: "Voice", key: "A", icon: AudioLines },
+  { kind: "note", label: "Note", key: "N", icon: NotebookPen },
+  { kind: "export", label: "Export", key: "E", icon: FileDown },
 ]
 
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))
@@ -143,13 +144,31 @@ function Board({ boardId }: { boardId: string }) {
     (text: string) => {
       const p = center()
       useBoard.getState().addNode("prompt", { x: p.x - 140, y: p.y - 88 }, { text })
-      toast("Prompt added to the board. Connect it to an image, video or audio node.", "ok")
+      toast("Added to the board.", "ok")
+    },
+    [center, toast],
+  )
+
+  const addAssetsFromChat = useCallback(
+    (assets: AssetRef[], prompt: string) => {
+      const p = center()
+      let y = p.y - 160
+      const nodes = assets.map((asset) => {
+        const node = nodeForAsset(asset, { x: p.x - 150, y }, prompt)
+        y += node.height + 32
+        return node
+      })
+      useBoard.getState().checkpoint()
+      useBoard.getState().addNodes(nodes)
+      toast("Added to the board.", "ok")
     },
     [center, toast],
   )
 
   const working = new Set(s.nodes.filter((n) => n.data.status === "working").map((n) => n.id))
-  const edges = working.size === 0 ? s.edges : s.edges.map((e) => (working.has(e.target) ? { ...e, animated: !reduceMotion, style: { stroke: "#a24bff", strokeWidth: 2 } } : e))
+  // each wire carries its source's colour
+  const colorOf = new Map(s.nodes.map((n) => [n.id, KIND_COLOR[n.type as NodeKind]]))
+  const edges = s.edges.map((e) => ({ ...e, animated: working.has(e.target) && !reduceMotion, style: { stroke: e.selected ? "#f6efe0" : colorOf.get(e.source), strokeWidth: working.has(e.target) ? 3 : 2 } }))
 
   if (!s.loaded) {
     return (
@@ -216,21 +235,21 @@ function Board({ boardId }: { boardId: string }) {
           proOptions={{ hideAttribution: true }}
           fitView={s.nodes.length > 0 && s.viewport.x === 0 && s.viewport.y === 0 && s.viewport.zoom === 1}
           fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
-          className={dragOver ? "outline outline-2 -outline-offset-8 outline-white/30" : ""}
+          className={dragOver ? "outline outline-2 -outline-offset-8 outline-(--kind)" : ""}
         >
-          <Background variant={BackgroundVariant.Lines} gap={48} lineWidth={1} color="rgba(255,255,255,0.035)" />
-          <MiniMap pannable zoomable nodeStrokeWidth={0} nodeBorderRadius={6} nodeColor={(n) => KIND_COLOR[n.type as NodeKind] ?? "#f3eee2"} position="bottom-right" style={{ width: 168, height: 112 }} />
+          <Background variant={BackgroundVariant.Dots} gap={28} size={2} color="rgba(255,240,215,0.14)" />
+          <MiniMap pannable zoomable nodeStrokeWidth={0} nodeBorderRadius={6} nodeColor={(n) => KIND_COLOR[n.type as NodeKind] ?? "#f3eee2"} position="bottom-right" style={{ width: 168, height: 112 }} className="max-md:hidden" />
           <Controls position="bottom-left" showInteractive={false} fitViewOptions={{ padding: 0.25, duration: reduceMotion ? 0 : 300 }} style={{ marginLeft: 72 }} />
         </ReactFlow>
 
         <TopBar onToggleChat={() => setChatOpen((o) => !o)} chatOpen={chatOpen} onUpload={() => fileRef.current?.click()} />
 
         {/* Palette */}
-        <div className="absolute left-3 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-[var(--line)] bg-paper-2/90 p-1.5 shadow-[var(--lift)]" role="toolbar" aria-label="Add to board">
+        <div className="absolute left-3 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-1.5 rounded-2xl bg-paper-2 p-1.5 shadow-[var(--lift-high)]" role="toolbar" aria-label="Add to board">
           {PALETTE.map((p) => (
-            <button key={p.kind} onClick={() => add(p.kind)} className="group relative grid size-10 place-items-center rounded-xl text-ink/70 hover:bg-ink/[0.07] hover:text-ink" aria-label={`Add ${p.label} (${p.key})`}>
-              <p.icon className={`size-[18px] ${p.color}`} />
-              <span className="pointer-events-none absolute left-full ml-2 whitespace-nowrap rounded-lg bg-paper-2 px-2 py-1 text-[11.5px] text-ink opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
+            <button key={p.kind} onClick={() => add(p.kind)} data-kind={p.kind} className="on-kind group relative grid size-10 place-items-center rounded-xl bg-(--kind) text-on hover:brightness-110 focus-visible:!outline-ink" aria-label={`Add ${p.label} (${p.key})`}>
+              <p.icon className="size-[19px]" />
+              <span className="pointer-events-none absolute left-full ml-2 whitespace-nowrap rounded-lg bg-paper-2 px-2 py-1 text-[11.5px] text-ink opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                 {p.label} <span className="font-mono text-[var(--faint)]">{p.key}</span>
               </span>
             </button>
@@ -256,15 +275,11 @@ function Board({ boardId }: { boardId: string }) {
         {s.nodes.length === 0 && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
             <div className="rise text-center">
-              <p className="label">Empty board</p>
-              <p className="font-display mt-3 text-3xl text-ink/90">Start with an idea.</p>
-              <p className="mt-3 text-[14px] leading-6 text-[var(--muted)]">
-                Add a Prompt (P) and an Image (I), connect them, and press Generate.
-                <br />
-                Or drop images, clips and audio anywhere on the board.
-              </p>
-              <div className="pointer-events-auto mt-6 flex justify-center gap-2">
+              <KindArt kind="board" className="mx-auto aspect-[16/10] w-[min(340px,60vw)] rounded-3xl" />
+              <p className="font-display mt-6 text-3xl">Start with an idea</p>
+              <div className="pointer-events-auto mt-6 flex flex-wrap justify-center gap-2">
                 <button
+                  data-kind="image"
                   className="btn-primary"
                   onClick={() => {
                     const p = center()
@@ -273,10 +288,10 @@ function Board({ boardId }: { boardId: string }) {
                     useBoard.getState().addNodes([{ ...prompt }, image], [{ id: `e-${prompt.id}`, source: prompt.id, target: image.id }])
                   }}
                 >
-                  <Sparkles className="size-4" /> Prompt → Image
+                  <Sparkles className="size-4" /> Prompt and image
                 </button>
                 <button className="btn-ghost !h-10" onClick={() => setChatOpen(true)}>
-                  <MessageSquare className="size-4" /> Ask the assistant
+                  <MessageSquare className="size-4" /> Chat
                 </button>
               </div>
             </div>
@@ -288,13 +303,14 @@ function Board({ boardId }: { boardId: string }) {
             {PALETTE.map((p) => (
               <button
                 key={p.kind}
+                data-kind={p.kind}
                 onClick={() => {
                   add(p.kind, { x: menu.flow.x + FRAME[p.kind].width / 2, y: menu.flow.y + FRAME[p.kind].height / 2 })
                   setMenu(null)
                 }}
                 className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-ink/85 hover:bg-ink/[0.06]"
               >
-                <p.icon className={`size-4 ${p.color}`} /> {p.label}
+                <p.icon className="size-4 text-(--kind)" /> {p.label}
                 <span className="ml-auto font-mono text-[11px] text-[var(--faint)]">{p.key}</span>
               </button>
             ))}
@@ -305,10 +321,10 @@ function Board({ boardId }: { boardId: string }) {
       </div>
 
       {chatOpen && (
-        <aside className="flex w-[380px] shrink-0 flex-col border-l border-[var(--line)] bg-paper-2">
-          <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--line)] px-4">
-            <span className="flex items-center gap-2 text-[13px] text-ink/85">
-              <MessageSquare className="size-4 text-ink/60" /> Assistant
+        <aside data-kind="chat" className="flex w-[420px] shrink-0 flex-col bg-paper-2 max-md:fixed max-md:inset-0 max-md:z-50 max-md:w-full">
+          <div className="flex h-12 shrink-0 items-center justify-between px-4">
+            <span className="flex items-center gap-2 text-[15px] font-medium text-ink">
+              <MessageSquare className="size-4 text-(--kind)" /> Chat
             </span>
             <div className="flex items-center">
               {chatId && (
@@ -316,13 +332,13 @@ function Board({ boardId }: { boardId: string }) {
                   New
                 </button>
               )}
-              <button className="icon-btn" onClick={() => setChatOpen(false)} aria-label="Close assistant">
+              <button className="icon-btn" onClick={() => setChatOpen(false)} aria-label="Close chat">
                 <X className="size-4" />
               </button>
             </div>
           </div>
           <div className="min-h-0 flex-1">
-            <ChatView key={chatId ?? "new"} chatId={chatId} boardId={boardId} compact onAddPrompt={addPromptFromChat} onChatCreated={setChatId} />
+            <ChatView key={chatId ?? "new"} chatId={chatId} boardId={boardId} compact onAddPrompt={addPromptFromChat} onAddAssets={addAssetsFromChat} onChatCreated={setChatId} />
           </div>
         </aside>
       )}
@@ -341,7 +357,7 @@ function TopBar({ onToggleChat, chatOpen, onUpload }: { onToggleChat: () => void
 
   return (
     <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-start justify-between gap-3">
-      <div className="pointer-events-auto flex h-11 items-center gap-1 rounded-2xl border border-[var(--line)] bg-paper-2/90 pl-1.5 pr-3 shadow-[var(--lift)]">
+      <div className="pointer-events-auto flex h-11 items-center gap-1 rounded-2xl bg-paper-2 pl-1.5 pr-3 shadow-[var(--lift)]">
         <Link href="/boards" className="icon-btn" aria-label="All boards">
           <ArrowLeft className="size-4" />
         </Link>
@@ -371,17 +387,17 @@ function TopBar({ onToggleChat, chatOpen, onUpload }: { onToggleChat: () => void
               setDraft(title)
               setEditing(true)
             }}
-            className="max-w-[260px] truncate rounded-lg px-2 py-1 text-[14px] font-medium text-ink hover:bg-ink/[0.05]"
+            className="max-w-[260px] truncate max-md:max-w-[110px] rounded-lg px-2 py-1 text-[14px] font-medium text-ink hover:bg-ink/[0.05]"
             title="Rename"
           >
             {title}
           </button>
         )}
-        <span className="ml-1 flex items-center gap-1 font-mono text-[10.5px] text-[var(--faint)]" aria-live="polite">
+        <span className="ml-1 flex items-center gap-1 text-[12px] text-[var(--faint)] max-md:sr-only" aria-live="polite">
           {save === "saving" && <Loader2 className="size-3 animate-spin" />}
-          {save === "saved" && <Check className="size-3 text-ink/60" />}
-          {save === "error" && <CloudOff className="size-3 text-ink/60" />}
-          {save === "saved" ? "Saved" : save === "saving" ? "Saving" : save === "dirty" ? "Edited" : "Not saved — retrying"}
+          {save === "saved" && <Check className="size-3" />}
+          {save === "error" && <CloudOff className="size-3" />}
+          {save === "saved" ? "Saved" : save === "saving" ? "Saving" : save === "dirty" ? "Edited" : "Not saved, trying again"}
         </span>
         <div className="mx-1 h-5 w-px bg-[var(--line)]" />
         <button className="icon-btn" onClick={() => useBoard.getState().undo()} disabled={!canUndo} aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)">
@@ -391,18 +407,17 @@ function TopBar({ onToggleChat, chatOpen, onUpload }: { onToggleChat: () => void
           <Redo2 className="size-4" />
         </button>
       </div>
-      <div className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[var(--line)] bg-paper-2/90 px-2 shadow-[var(--lift)]">
+      <div className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl bg-paper-2 px-2 shadow-[var(--lift)]">
         {credits && store.mode === "remote" && (
-          <span className="px-2 font-mono text-[11px] text-[var(--muted)]" title="AI credits left this month">
-            <Sparkles className="mr-1 inline size-3 text-ink/60" />
+          <span className="px-2 text-[12.5px] text-[var(--muted)] max-md:hidden" title="AI credits left this month">
             {credits.left} credits
           </span>
         )}
-        <button className="btn-ghost !h-8" onClick={onUpload}>
+        <button className="btn-ghost !h-8 max-md:hidden" onClick={onUpload}>
           <Upload className="size-3.5" /> Upload
         </button>
-        <button className={`btn-ghost !h-8 ${chatOpen ? "!border-[var(--line-strong)] bg-ink/[0.06]" : ""}`} onClick={onToggleChat} aria-pressed={chatOpen}>
-          <MessageSquare className="size-3.5 text-ink/60" /> Assistant
+        <button className={"btn-primary !h-8 !px-4 !text-[13px]"} onClick={onToggleChat} data-kind="chat" aria-pressed={chatOpen}>
+          <MessageSquare className="size-3.5" /> Chat
         </button>
       </div>
     </div>

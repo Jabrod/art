@@ -129,14 +129,14 @@ export const remoteStore: BoardStore = {
   deleteChat: async (id) => {
     await call(`/chats/${id}`, { method: "DELETE" })
   },
-  sendMessage: async (chatId, content, model, onDelta, signal) => {
+  sendMessage: async (chatId, content, model, onDelta, signal, options) => {
     let res: Response
     try {
       res = await fetch(`${BASE}/chats/${chatId}/messages`, {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ content, model }),
+        body: JSON.stringify({ content, model, ...options }),
         signal,
       })
     } catch (error) {
