@@ -117,8 +117,8 @@ export function createSky(back: HTMLCanvasElement, front: HTMLCanvasElement) {
       // a finished bitmap is quicker to draw from than a canvas, which might still change
       createImageBitmap(a).then((done) => { if (farArt === a) farArt = done }, () => {})
       createImageBitmap(b).then((done) => { if (nearArt === b) nearArt = done }, () => {})
-      const many = Math.round(Math.max(95, Math.min(340, (w * h) / 4300)))
-      flakes = [...Array.from({ length: many }, () => flake(pick(BACK, behind))), ...Array.from({ length: Math.round(many * 0.06) }, () => flake(pick(FRONT, before)))]
+      const many = Math.round(Math.max(40, Math.min(130, (w * h) / 11000)))
+      flakes = [...Array.from({ length: many }, () => flake(pick(BACK, behind))), ...Array.from({ length: Math.round(many * 0.03) }, () => flake(pick(FRONT, before)))]
     },
     /** Moves everything on by `dt` seconds. `lands` says whether a flake has come to rest, given where it just was. */
     step(dt: number, t: number, scroll: number, lands: (x: number, was: number, now: number, r: number) => boolean) {

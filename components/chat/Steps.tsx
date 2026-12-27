@@ -67,7 +67,7 @@ export function Work({ steps, plan, live, writing, waiting }: { steps: LogStep[]
   if (!steps.length && !plan?.length)
     return active ? (
       <p role="status" className="flex h-8 items-center gap-2 text-[14.5px]">
-        <Loader2 className="size-4 animate-spin text-blue" /> <span className="shimmer">Thinking</span>
+        <Loader2 className="size-4 animate-spin text-blue" /> <span>Thinking</span>
       </p>
     ) : null
   const failed = steps.filter((s) => s.state === "failed").length

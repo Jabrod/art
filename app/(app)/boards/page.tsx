@@ -68,7 +68,7 @@ export default function BoardsPage() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={b.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
                   ) : (
-                    <KindArt kind="board" still className="h-full w-full" />
+                    <KindArt kind="board" className="h-full w-full" />
                   )}
                 </div>
                 <div className="flex items-center justify-between px-4 py-3">

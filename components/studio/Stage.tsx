@@ -2,7 +2,7 @@
 
 /**
  * The stage behind the home, studio and sign-in screens. Each kind of work has its own scenes
- * (lib/artwork.ts), and changing kind changes the scene at once: a picture that drifts, a film, or
+ * (lib/artwork.ts), and changing kind changes the scene at once: a picture, a film, or
  * the wave of a voice. Where a kind has several they take turns. With reduced motion everything stays
  * still. It rests while the tab is hidden.
  */
@@ -13,7 +13,7 @@ import type { StudioKind } from "@/lib/kinds"
 import { useReducedMotion } from "@/lib/motion"
 import { StageSnow } from "./StageSnow"
 
-const HOLD = 9000
+const HOLD = 16000
 let made = 0
 
 interface Props {
@@ -59,7 +59,7 @@ export const Stage = memo(function Stage({ kind, low, className = "" }: Props) {
   // the one underneath leaves once it's covered
   useEffect(() => {
     if (up.length < 2) return
-    const t = setTimeout(() => setUp((cur) => cur.slice(-1)), 1800)
+    const t = setTimeout(() => setUp((cur) => cur.slice(-1)), 700)
     return () => clearTimeout(t)
   }, [up])
 
@@ -94,14 +94,14 @@ function Backdrop({ scene, quick, still, low }: { scene: Scene; quick: boolean; 
   const film = scene.film && !still && !(globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection?.saveData
   const cover = "absolute inset-0 h-full w-full object-cover"
   return (
-    <div className="stage-scene absolute inset-0 bg-paper" style={quick ? { animationDuration: "650ms" } : undefined}>
+    <div className="stage-scene absolute inset-0 bg-paper" style={quick ? { animationDuration: "300ms" } : undefined}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={pub(scene.src)} alt="" className={`${cover} ${scene.film ? "object-[62%_50%]" : "stage-image"}`} />
+      <img src={pub(scene.src)} alt="" className={`${cover} ${scene.film ? "object-[62%_50%]" : ""}`} />
       {film && <video src={pub(scene.film!)} muted loop autoPlay playsInline disablePictureInPicture onPlaying={() => setPlaying(true)} className={`${cover} object-[62%_50%] transition-opacity duration-500 ${playing ? "" : "opacity-0"}`} />}
       {scene.wave && (
         <div className={`absolute inset-x-[4%] flex items-center justify-between gap-[3px] ${low ? "top-[4%] h-[20%]" : "top-[6%] h-[34%]"}`}>
           {scene.wave.map((h, i) => (
-            <span key={i} className="voice-bar w-full max-w-2 rounded-full bg-sky" style={{ height: `${Math.max(5, h)}%`, animationDelay: `${i * -90}ms` }} />
+            <span key={i} className="w-full max-w-2 rounded-full bg-sky" style={{ height: `${Math.max(5, h)}%` }} />
           ))}
         </div>
       )}

@@ -175,13 +175,13 @@ body {
 @keyframes enter {
   from {
     opacity: 0;
-    transform: var(--from, translateY(8px));
+    transform: var(--from, translateY(4px));
   }
 }
 @keyframes leave {
   to {
     opacity: 0;
-    transform: var(--from, translateY(8px));
+    transform: var(--from, translateY(4px));
   }
 }
 .rise,
@@ -192,22 +192,22 @@ body {
 .drawer,
 .drawer-right,
 .toast {
-  animation: enter 300ms var(--ease-out) backwards;
+  animation: enter 200ms var(--ease-out) backwards;
 }
 .page-in {
-  --from: translateY(10px);
-  animation-duration: 360ms;
-}
-.pop {
-  --from: translateY(6px) scale(0.98);
+  --from: none;
   animation-duration: 180ms;
 }
+.pop {
+  --from: translateY(4px);
+  animation-duration: 140ms;
+}
 .sheet {
-  --from: translateY(18px) scale(0.985);
+  --from: translateY(10px);
 }
 .fade {
   --from: none;
-  animation-duration: 220ms;
+  animation-duration: 160ms;
 }
 .drawer {
   --from: translateX(-100%);
@@ -222,7 +222,7 @@ body {
 [data-leaving] .sheet,
 [data-leaving] .drawer,
 [data-leaving] .drawer-right {
-  animation: leave 180ms var(--ease-out) forwards;
+  animation: leave 140ms var(--ease-out) forwards;
   pointer-events: none;
 }
 
@@ -232,15 +232,15 @@ body {
   }
 }
 
-/* A finished picture comes up out of its frame. */
+/* A finished picture fades in. */
 .develop {
-  --from: scale(1.03);
-  animation: enter 700ms var(--ease-out) backwards;
+  --from: none;
+  animation: enter 280ms var(--ease-out) backwards;
 }
 /* Library pictures fade in once they have loaded. */
 .arrive {
   opacity: 0;
-  transition: opacity 360ms var(--ease-out);
+  transition: opacity 200ms var(--ease-out);
 }
 .arrive[data-loaded] {
   opacity: 1;
@@ -261,16 +261,12 @@ body {
   overflow: hidden;
   background-color: var(--color-paper-3);
 }
-.generating::before,
-.skeleton::before {
+.generating::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.09) 50%, transparent 80%);
-  animation: sweep 1.8s ease-in-out infinite;
-}
-.generating::before {
-  background: linear-gradient(100deg, transparent 15%, color-mix(in srgb, var(--color-act) 34%, transparent) 50%, transparent 85%);
+  background: linear-gradient(100deg, transparent 15%, color-mix(in srgb, var(--color-act) 22%, transparent) 50%, transparent 85%);
+  animation: sweep 2.6s ease-in-out infinite;
 }
 .generating > * {
   position: relative;
@@ -282,25 +278,13 @@ body {
 }
 
 /* Stage artwork (components/studio/Stage.tsx). */
-@keyframes drift {
-  from {
-    transform: scale(1.02);
-  }
-  to {
-    transform: scale(1.12) translate3d(-1.5%, -1.5%, 0);
-  }
-}
 @keyframes appear {
   from {
     opacity: 0;
   }
 }
-.stage-image {
-  animation: drift 22s linear both;
-  will-change: transform;
-}
 .stage-scene {
-  animation: appear 1600ms ease-in-out backwards;
+  animation: appear 600ms ease-in-out backwards;
 }
 /* White snow can't be seen on white letters, so a title is a cool grey under it (StageSnow.tsx). */
 [data-snow="title"] {
@@ -309,24 +293,6 @@ body {
 [data-winter] [data-snow="title"] {
   color: #ccd3de;
 }
-@keyframes speak {
-  50% {
-    transform: scaleY(0.35);
-  }
-}
-.voice-bar {
-  animation: speak 1.8s ease-in-out infinite;
-}
-
-@keyframes bob {
-  50% {
-    transform: translateY(var(--bob, -8px));
-  }
-}
-.bob {
-  animation: bob 5s ease-in-out infinite;
-}
-
 /*
  * morph() (lib/motion.ts): the browser takes a picture before and after a change of layout and
  * moves one into the other: the composer from the home screen to the foot of the chat, the panel
@@ -347,7 +313,7 @@ body {
 ::view-transition-group(*),
 ::view-transition-old(*),
 ::view-transition-new(*) {
-  animation-duration: 340ms;
+  animation-duration: 240ms;
   animation-timing-function: cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 ::view-transition-group(page),

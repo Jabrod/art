@@ -23,7 +23,7 @@ export function morph(change: () => void) {
  * Keeps something on screen while it plays its way out. Returns what to show and whether it is
  * leaving, for `data-leaving`.
  */
-export function usePresence<T>(value: T | null | undefined | false, ms = 180): { shown: T | null; leaving: true | undefined } {
+export function usePresence<T>(value: T | null | undefined | false, ms = 140): { shown: T | null; leaving: true | undefined } {
   const [last, setLast] = useState<T | null>(value || null)
   if (value && value !== last) setLast(value)
   useEffect(() => {

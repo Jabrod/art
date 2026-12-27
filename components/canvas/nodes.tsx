@@ -138,7 +138,7 @@ function MediaState({ id, kind }: { id: string; kind: "image" | "video" | "audio
       {data?.status === "error" ? (
         <p className="line-clamp-4 text-[12.5px] leading-5 text-ink">{data.error}</p>
       ) : kind === "audio" ? null : (
-        <KindArt kind={kind} still className="absolute inset-0 h-full w-full opacity-35" />
+        <KindArt kind={kind} className="absolute inset-0 h-full w-full opacity-35" />
       )}
       <div className="relative flex gap-2">
         <button onClick={() => runNode(id)} className="nodrag btn-ghost !h-8 !px-3 !text-[12px]">
