@@ -82,6 +82,8 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const [kind, setKind] = useState<StudioKind>("chat")
   const [starting, setStarting] = useState(false)
   const [streaming, setStreaming] = useState(false)
+  const showTabRef = useRef<(id: string) => void>(() => {})
+  const openRef = useRef<string | null>(null)
   const [model, setModel] = useState<string>(before?.model ?? "")
   const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   /** artifacts with a tab of their own in the panel */
@@ -266,6 +268,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const webTab = browser.tabs.find((t) => t.id === openArtifact)
   const commands = useMemo(() => messages.flatMap((m) => (m.steps ?? NO_STEPS).filter((s) => s.tool === "run" && s.command)), [messages])
   const inTerminal = openArtifact === TERMINAL
+  openRef.current = openArtifact
   const shownArtifact = openArtifact && !webTab && !madeFile && !inTerminal ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
   if (shownArtifact && !tabbed.includes(shownArtifact.id)) setTabbed([...tabbed, shownArtifact.id])
   const tabs = [
@@ -337,6 +340,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     if (openArtifact || window.innerWidth < 1024) setOpenArtifact(id)
     else morph(() => setOpenArtifact(id))
   }
+  showTabRef.current = showTab
   const outputs: View[] = [
     ...given.filter((f) => lookOf(f.name)).map((f) => ({ id: `file.${f.id}`, label: f.name, icon: fileIcon(f.name) })),
     ...artifacts.filter((a) => a.view).map((a) => ({ id: a.id, label: a.title, icon: VIEW_ICON[a.view!] })),
@@ -452,6 +456,11 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       const change = (id: string, f: (m: ChatMessage) => ChatMessage) => setMessages((m) => m.map((x) => (x.id === id ? f(x) : x)))
       const out = writer((content) => change(replyId, (x) => ({ ...x, content })))
       const event = (e: ChatEvent) => {
+        // its terminal is beside the chat while it works, unless something else is there or it was put away
+        if ("step" in e && e.step.tool === "run" && e.step.command && !shownTerminal && !compact && window.innerWidth >= 1024) {
+          shownTerminal = true
+          setTimeout(() => !openRef.current && showTabRef.current(TERMINAL))
+        }
         // a finished file opens beside the chat when there is room, a PDF before anything else
         if ("made" in e && lookOf(e.made.name) && !compact && window.innerWidth >= 1024 && (!shownMade || /\.pdf$/i.test(e.made.name))) {
           shownMade = true
@@ -460,6 +469,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         change(replyId, (x) => ("step" in e ? { ...x, steps: x.steps?.some((s) => s.id === e.step.id) ? x.steps.map((s) => (s.id === e.step.id ? e.step : s)) : [...(x.steps ?? []), e.step] } : "plan" in e ? { ...x, plan: e.plan } : "end" in e ? { ...x, end: e.end } : "made" in e ? { ...x, made: [...(x.made ?? []).filter((f) => f.name !== e.made.name), e.made] } : "ask" in e ? { ...x, asks: [...(x.asks ?? []), e.ask] } : { ...x, assets: [...(x.assets ?? []), e.asset] }))
       }
       let shownMade = false
+      let shownTerminal = false
       let saved = false
       try {
         if (!id) {
@@ -468,7 +478,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         }
         const controller = new AbortController()
         abortRef.current = controller
-        const { title } = await store.sendMessage(
+        const { title, reply } = await store.sendMessage(
           id,
           text,
           model,
@@ -487,8 +497,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
             event,
           },
         )
-        if (controller.signal.aborted) out.flush()
+        if (controller.signal.aborted || reply) out.flush()
         await out.end()
+        if (reply) change(replyId, () => ({ ...reply, id: replyId }))
         upsertChat({ id, title: title || (text || going?.[0]?.name || "New chat").slice(0, 60), model, boardId: boardId ?? null, updatedAt: new Date().toISOString() })
         loadMe()
       } catch (e) {
@@ -838,7 +849,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
                 </div>
               ) : (
                 <div key={m!.id} className="group mb-10">
-                  <Work steps={workOf(m!)} plan={m!.plan} live={streaming && m!.id === lastId} writing={Boolean(m!.content)} waiting={Boolean(m!.asks?.some((a) => a.state === "waiting"))} />
+                  <Work steps={workOf(m!)} plan={m!.plan} live={streaming && m!.id === lastId} since={m!.createdAt} writing={Boolean(m!.content)} waiting={Boolean(m!.asks?.some((a) => a.state === "waiting"))} />
                   {m!.content && <Markdown text={m!.content} renderPrompt={promptCard} onOpen={showCode} folders={folders} />}
                   {m!.made?.length ? <FileCards files={m!.made} onOpen={openFile} /> : null}
                   {m!.assets?.length ? (

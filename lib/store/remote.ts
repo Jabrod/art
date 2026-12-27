@@ -38,6 +38,15 @@ async function call<T>(path: string, init: RequestInit & { json?: unknown } = {}
 
 const toBoard = (b: { id: string; title: string; doc: unknown; updatedAt: string }): Board => ({ ...b, doc: parseBoardDoc(b.doc) })
 
+/** How long a reply may be quiet before the saved chat is asked for it, ms. */
+const QUIET = 12_000
+
+/** The reply in a saved chat to a message sent at `since` by the server's clock, which counts in whole seconds. */
+export function answered(messages: ChatMessage[], since: number) {
+  const last = messages.at(-1)
+  return last?.role === "assistant" && Date.parse(last.createdAt) >= since - 1000 ? last : null
+}
+
 export const remoteStore: BoardStore = {
   mode: "remote",
   me: async () => {
@@ -143,6 +152,34 @@ export const remoteStore: BoardStore = {
   listSkills: async () => (await call<{ skills: MarketSkill[] }>("/skills")).skills,
   skillText: async (id) => (await call<{ text: string }>(`/skills/${id.split("/").map(encodeURIComponent).join("/")}`)).text,
   sendMessage: async (chatId, content, model, onDelta, signal, options, on) => {
+    const stalled = new AbortController()
+    const began = performance.now()
+    let heard = began
+    let reply: { chat: Chat; message: ChatMessage } | null = null
+    const look = async () => {
+      const at = performance.now()
+      const r = await fetch(`${BASE}/chats/${chatId}`, { credentials: "include", cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000) })
+      if (!r.ok) return null
+      const { chat, messages } = (await r.json()) as { chat: Chat; messages: ChatMessage[] }
+      const message = answered(messages, Date.parse(r.headers.get("date") ?? "") - (at - began))
+      return message && { chat, message }
+    }
+    // a connection can die without a word while the answer is already in the chat
+    let looking = false
+    const watch = setInterval(async () => {
+      if (looking || performance.now() - heard < QUIET) return
+      looking = true
+      reply = await look().catch(() => null)
+      looking = false
+      if (reply) stalled.abort()
+    }, 5000)
+    const late = async () => {
+      for (let i = 0; i < 3 && !reply && !signal?.aborted; i++) {
+        if (i) await new Promise((r) => setTimeout(r, 1500 * i))
+        reply = await look().catch(() => null)
+      }
+      return reply && { title: reply.chat.title, reply: reply.message }
+    }
     let res: Response
     try {
       res = await fetch(`${BASE}/chats/${chatId}/messages`, {
@@ -151,13 +188,17 @@ export const remoteStore: BoardStore = {
         headers: { "content-type": "application/json" },
         // a picture's address is the server's to know
         body: JSON.stringify({ content, model, ...options, events: true, files: options?.files?.map((f) => (f.kind === "image" ? { kind: f.kind, name: f.name, assetId: f.assetId } : f)) }),
-        signal,
+        signal: signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal,
       })
     } catch (error) {
-      if ((error as Error).name === "AbortError") return { title: "" }
+      clearInterval(watch)
+      if (signal?.aborted) return { title: "" }
+      const got = await late()
+      if (got) return got
       throw new ArtError("Couldn't reach Jabrod. Check your connection and try again.", "network")
     }
     if (!res.ok || !res.body) {
+      clearInterval(watch)
       const body = (await res.json().catch(() => null)) as Record<string, string> | null
       throw new ArtError(body?.error_description ?? `Something went wrong (${res.status}). Try again.`, body?.error ?? "error", res.status)
     }
@@ -167,14 +208,23 @@ export const remoteStore: BoardStore = {
     const words = splitEvents(onDelta, (e) => on?.event?.(e))
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
+    heard = performance.now()
     try {
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
+        heard = performance.now()
         words(decoder.decode(value, { stream: true }))
       }
-    } catch (error) {
-      if ((error as Error).name !== "AbortError") throw new ArtError("The reply was cut off. Try again.", "network")
+    } catch {
+      clearInterval(watch)
+      if (!signal?.aborted) {
+        const got = await late()
+        if (got) return got
+        throw new ArtError("The reply was cut off. Try again.", "network")
+      }
+    } finally {
+      clearInterval(watch)
     }
     return { title }
   },

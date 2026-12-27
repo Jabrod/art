@@ -307,8 +307,8 @@ export interface BoardStore {
   openPage(url: string): Promise<{ url: string; title: string; html: string; /** what its links start from, when it says so itself */ base?: string }>
   listSkills(): Promise<MarketSkill[]>
   skillText(id: string): Promise<string>
-  /** Sends a message and streams the reply into onDelta. Resolves with the chat's title. onSaved gets the message's id. */
-  sendMessage(chatId: string, content: string, model: string, onDelta: (text: string) => void, signal?: AbortSignal, options?: MessageExtras, on?: { saved?: (id: string) => void; event?: (e: ChatEvent) => void }): Promise<{ title: string }>
+  /** Sends a message and streams the reply into onDelta. Resolves with the chat's title, and with the reply itself when the stream stalled and it came from the saved chat. */
+  sendMessage(chatId: string, content: string, model: string, onDelta: (text: string) => void, signal?: AbortSignal, options?: MessageExtras, on?: { saved?: (id: string) => void; event?: (e: ChatEvent) => void }): Promise<{ title: string; reply?: ChatMessage }>
   /** Answers what the assistant asked to do in an app. */
   answerAsk(chatId: string, askId: string, allow: boolean): Promise<Ask>
   listApps(): Promise<{ apps: ConnectedApp[]; offers: AppOffer[] }>

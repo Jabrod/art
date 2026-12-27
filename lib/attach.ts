@@ -131,9 +131,11 @@ export function excelText(files: Map<string, Document>) {
         const cells: string[] = []
         for (const c of all(row, "c")) {
           const at = [...(/^[A-Z]+/.exec(c.getAttribute("r") ?? "")?.[0] ?? "")].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1
+          const formula = all(c, "f")[0]?.textContent
           const raw = all(c, "v")[0]?.textContent ?? ""
           const type = c.getAttribute("t") ?? "n"
-          const text = type === "s" ? (strings[Number(raw)] ?? "") : type === "inlineStr" ? all(c, "t").map((t) => t.textContent).join("") : type === "b" ? (raw === "1" ? "TRUE" : "FALSE") : type === "n" && raw && dates[Number(c.getAttribute("s"))] ? excelDay(Number(raw), from1904) : type === "n" && raw ? plainNumber(Number(raw)) : raw
+          // a workbook written by a program may have a formula and not its result
+          const text = !raw && formula ? `=${formula}` : type === "s" ? (strings[Number(raw)] ?? "") : type === "inlineStr" ? all(c, "t").map((t) => t.textContent).join("") : type === "b" ? (raw === "1" ? "TRUE" : "FALSE") : type === "n" && raw && dates[Number(c.getAttribute("s"))] ? excelDay(Number(raw), from1904) : type === "n" && raw ? plainNumber(Number(raw)) : raw
           cells[at < 0 ? cells.length : at] = text
           left -= text.length + 1
         }
@@ -338,6 +340,9 @@ async function wordsIn(b: Uint8Array, name: string, depth = 0): Promise<string |
   if (/\.(docx?|xlsx?)$/i.test(name)) return /^\s*(<!doctype html|<html|<table)/i.test(text) ? htmlText(text) : /^MIME-Version:/im.test(text.slice(0, 500)) ? mailText(b) : text
   return text
 }
+
+/** The words of a file, for showing a workbook. */
+export const fileWords = (b: Uint8Array, name: string) => wordsIn(b, name)
 
 /** What the chat can use from a file, or an error in plain words. */
 export async function readFile(file: File): Promise<ChatFile[]> {

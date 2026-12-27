@@ -62,14 +62,15 @@ function Page({ sheet, step, name, size, scale }: { sheet: Sheet; step: number; 
   )
 }
 
-export function PagesBar({ at, n, zoom, onGo, onZoom }: { at: number; n: number; zoom?: number; onGo: (page: number) => void; /** null: as wide as fits */ onZoom?: (zoom: number | null) => void }) {
+export function PagesBar({ at, n, zoom, slides, onGo, onZoom }: { slides?: boolean; at: number; n: number; zoom?: number; onGo: (page: number) => void; /** null: as wide as fits */ onZoom?: (zoom: number | null) => void }) {
   if (!n) return null
   const btn = "icon-btn !size-7"
+  const one = slides ? "slide" : "page"
   return (
     <div role="toolbar" aria-label="Pages" className="absolute bottom-3 left-1/2 z-10 flex h-9 -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-paper-2 px-1 text-[13px] text-ink tabular-nums shadow-[var(--lift-high)]">
-      <button type="button" className={btn} disabled={at <= 0} onClick={() => onGo(at - 1)} aria-label="Previous page" title="Previous page"><ChevronUp className="size-4" /></button>
-      <span className="px-1" aria-live="polite">Page {at + 1} of {n}</span>
-      <button type="button" className={btn} disabled={at >= n - 1} onClick={() => onGo(at + 1)} aria-label="Next page" title="Next page"><ChevronDown className="size-4" /></button>
+      <button type="button" className={btn} disabled={at <= 0} onClick={() => onGo(at - 1)} aria-label={`Previous ${one}`} title={`Previous ${one}`}><ChevronUp className="size-4" /></button>
+      <span className="px-1" aria-live="polite">{slides ? "Slide" : "Page"} {at + 1} of {n}</span>
+      <button type="button" className={btn} disabled={at >= n - 1} onClick={() => onGo(at + 1)} aria-label={`Next ${one}`} title={`Next ${one}`}><ChevronDown className="size-4" /></button>
       {zoom !== undefined && onZoom && (
         <>
           <span className="mx-1 h-4 w-px bg-[var(--line-strong)]" />
@@ -99,11 +100,11 @@ export function useWidth<T extends HTMLElement>() {
 }
 
 /** The page in view in a list that scrolls, and a way to another. */
-export function usePageAt(list: React.RefObject<HTMLElement | null>, n: number) {
+export function usePageAt(list: React.RefObject<HTMLElement | null>, n: number, /** where the pages are, when not in the list itself */ root?: React.RefObject<ParentNode | null>) {
   const [at, setAt] = useState(0)
   /** where it is scrolling to: that is the page until it is there */
   const to = useRef(-1)
-  const pages = useCallback(() => [...(list.current?.querySelectorAll<HTMLElement>("[data-page]") ?? [])], [list])
+  const pages = useCallback(() => [...((root ?? list).current?.querySelectorAll<HTMLElement>("[data-page]") ?? [])], [list, root])
   useEffect(() => {
     const el = list.current
     if (!el) return

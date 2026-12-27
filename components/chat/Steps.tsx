@@ -119,14 +119,40 @@ function Row({ s }: { s: LogStep }) {
   return <div className={look}>{inside}</div>
 }
 
-export function Work({ steps, plan, live, writing, waiting }: { steps: LogStep[]; plan?: PlanPart[]; /** the reply is still coming */ live: boolean; /** and has words in it */ writing: boolean; /** for a yes or no */ waiting: boolean }) {
+/** Something is going on. */
+const Dots = () => (
+  <span aria-hidden className="dots">
+    <i />
+    <i />
+    <i />
+    <i />
+  </span>
+)
+
+export const lasted = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+}
+
+/** The time since something began, once there is a second of it. */
+function Clock({ since }: { since: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const ms = now - Date.parse(since)
+  return ms >= 1000 ? <span className="shrink-0 tabular-nums text-[var(--faint)]">{lasted(ms)}</span> : null
+}
+
+export function Work({ steps, plan, live, since, writing, waiting }: { /** when the reply began */ since: string; steps: LogStep[]; plan?: PlanPart[]; /** the reply is still coming */ live: boolean; /** and has words in it */ writing: boolean; /** for a yes or no */ waiting: boolean }) {
   const [open, setOpen] = useState(false)
   const now = [...steps].reverse().find((s) => s.state === "run")
   const active = live && (Boolean(now) || !writing)
   if (!steps.length && !plan?.length)
     return active ? (
-      <p role="status" className="flex h-8 items-center gap-2 text-[14.5px]">
-        <Loader2 className="size-4 animate-spin text-blue" /> <span>Thinking</span>
+      <p className="flex h-8 items-center gap-2.5 text-[14.5px] text-[var(--muted)]">
+        <Dots /> <span role="status">Thinking</span> <Clock since={since} />
       </p>
     ) : null
   const failed = steps.filter((s) => s.state === "failed").length
@@ -135,8 +161,9 @@ export function Work({ steps, plan, live, writing, waiting }: { steps: LogStep[]
   return (
     <div className="mb-3">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="group/work -ml-1.5 flex h-8 max-w-full items-center gap-2 rounded-lg px-1.5 text-left text-[14.5px] text-[var(--muted)] transition-colors hover:bg-ink/[0.07] hover:text-ink">
-        {active ? <Loader2 className="size-4 shrink-0 animate-spin text-blue" /> : waiting ? <span className="mx-1 size-2 shrink-0 rounded-full bg-act" /> : <Check className={`size-4 shrink-0 ${failed ? "text-act" : "text-blue"}`} />}
-        <span role="status" className={`truncate ${active ? "shimmer" : ""}`}>{label}</span>
+        {active ? <Dots /> : waiting ? <span className="mx-1 size-2 shrink-0 rounded-full bg-act" /> : <Check className={`size-4 shrink-0 ${failed ? "text-act" : "text-blue"}`} />}
+        <span role="status" className="truncate">{label}</span>
+        {active && <Clock since={since} />}
         <ChevronRight className={`size-4 shrink-0 transition-transform duration-200 ${open ? "rotate-90" : ""}`} />
       </button>
       {active && plan && part >= 0 && !open && (

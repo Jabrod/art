@@ -4,10 +4,11 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { AudioLines, Clapperboard, Download, File, FileArchive, FileCode2, FileText, Image as ImageIcon, Loader2, Presentation, Table2 } from "lucide-react"
 import type { MadeFile } from "@/lib/store"
+import { ExcelView, PowerPointView, WordView } from "./Office"
 import { DocView, PagesBar, usePageAt, useWidth } from "./Pages"
 import { TableView } from "./Papers"
 
-type Look = "pdf" | "image" | "video" | "audio" | "markdown" | "table" | "text" | null
+type Look = "pdf" | "image" | "video" | "audio" | "markdown" | "table" | "text" | "word" | "excel" | "powerpoint" | null
 const LOOKS: [RegExp, Look][] = [
   [/\.pdf$/i, "pdf"],
   [/\.(png|jpe?g|webp|gif|svg|avif)$/i, "image"],
@@ -15,9 +16,12 @@ const LOOKS: [RegExp, Look][] = [
   [/\.(mp3|wav|ogg)$/i, "audio"],
   [/\.(md|markdown)$/i, "markdown"],
   [/\.csv$/i, "table"],
+  [/\.docx$/i, "word"],
+  [/\.(xlsx|xlsm|xls)$/i, "excel"],
+  [/\.pptx$/i, "powerpoint"],
   [/\.(txt|tex|bib|json|xml|ya?ml|toml|ini|log|sql|sh|py|js|mjs|jsx|ts|tsx|css|html?|java|kt|c|h|cpp|cs|go|rs|rb|php|r|ipynb|srt|vtt)$/i, "text"],
 ]
-/** How a file shows beside the chat; null = it is only saved, such as a Word file. */
+/** How a file shows beside the chat; null = it is only saved, such as a zip. */
 export const lookOf = (name: string): Look => LOOKS.find(([ends]) => ends.test(name))?.[1] ?? null
 
 export function fileIcon(name: string) {
@@ -70,6 +74,7 @@ export function SaveFile({ file }: { file: MadeFile }) {
 export function FileView({ file }: { file: MadeFile }) {
   const look = lookOf(file.name)
   if (look === "pdf") return <PdfView file={file} />
+  if (look === "word" || look === "excel" || look === "powerpoint") return <OfficeView file={file} look={look} />
   if (look === "markdown" || look === "table" || look === "text" || /\.svg$/i.test(file.name)) return <Words file={file} look={look} />
   if (look === "image")
     return (
@@ -90,6 +95,28 @@ const Failed = ({ onAgain }: { onAgain: () => void }) => (
     <button type="button" className="btn-ghost" onClick={onAgain}>Try again</button>
   </div>
 )
+
+const OFFICE = { word: WordView, excel: ExcelView, powerpoint: PowerPointView }
+
+function OfficeView({ file, look }: { file: MadeFile; look: keyof typeof OFFICE }) {
+  const [bytes, setBytes] = useState<ArrayBuffer | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
+  useEffect(() => {
+    const stop = new AbortController()
+    setFailed(false)
+    setBytes(null)
+    fetch(file.url, { signal: stop.signal })
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then(setBytes)
+      .catch(() => !stop.signal.aborted && setFailed(true))
+    return () => stop.abort()
+  }, [file.url, tries])
+  if (failed) return <Failed onAgain={() => setTries((n) => n + 1)} />
+  if (!bytes) return <Wait />
+  const View = OFFICE[look]
+  return <View bytes={bytes} name={file.name} onFail={() => setFailed(true)} />
+}
 
 function Words({ file, look }: { file: MadeFile; look: Look }) {
   const [text, setText] = useState<string | null>(null)
