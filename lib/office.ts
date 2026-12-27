@@ -52,7 +52,7 @@ export function shares(rows: string[][]) {
 }
 const cellsOf = (t: Table) => t.children.map((r) => r.children.map((c) => plain(runsOf(c.children))))
 /** Letter paper where people use it, A4 everywhere else. */
-const letter = () => typeof navigator !== "undefined" && /-(US|CA|MX|PH)\b/i.test(navigator.language)
+export const letter = () => typeof navigator !== "undefined" && /-(US|CA|MX|PH)\b/i.test(navigator.language)
 
 export async function wordFile(title: string, markdown: string): Promise<Blob> {
   const d = await import("docx")

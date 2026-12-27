@@ -1,21 +1,11 @@
 "use client"
 
 /** How documents, tables and slides look beside the chat, and on paper. */
-import { useMemo } from "react"
-import { bodySize, DECK, numeric, parseTable, slidesOf, titleSize, valuesOf } from "@/lib/office"
+import { useMemo, useRef } from "react"
+import { bodySize, DECK, letter, numeric, parseTable, slidesOf, titleSize, valuesOf } from "@/lib/office"
 import { PAPER } from "@/lib/print"
 import { Markdown } from "./Markdown"
-
-export function DocView({ code }: { code: string }) {
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto bg-paper p-3 scroll-thin sm:p-6">
-      <style>{PAPER}</style>
-      <div className="mx-auto min-h-full max-w-[760px] rounded-md bg-white px-[clamp(20px,8%,72px)] py-[clamp(28px,9%,72px)] shadow-[var(--lift-high)]">
-        <Markdown text={code} paper />
-      </div>
-    </div>
-  )
-}
+import { PagesBar, usePageAt } from "./Pages"
 
 /** The rows as a plain table, for paper. */
 export function TablePaper({ title, code }: { title: string; code: string }) {
@@ -26,7 +16,7 @@ export function TablePaper({ title, code }: { title: string; code: string }) {
   return (
     <div className="doc">
       {/* a wide table lies down */}
-      {head.length > 6 && <style>{"@page{size:landscape}"}</style>}
+      {head.length > 6 && <style>{`@page{size:${letter() ? "letter" : "A4"} landscape}`}</style>}
       <h1>{title}</h1>
       <table>
         <thead><tr>{head.map((c, i) => <th key={i} style={right[i] ? { textAlign: "right" } : undefined}>{c}</th>)}</tr></thead>
@@ -86,7 +76,7 @@ export const SLIDE_CSS = `
 export function Slides({ code }: { code: string }) {
   const slides = useMemo(() => slidesOf(code), [code])
   return slides.map((s, i) => (
-    <section key={i} aria-label={`Slide ${i + 1}`} className={`slide ${s.cover ? "slide-cover" : ""}`}>
+    <section key={i} data-page aria-label={`Slide ${i + 1}`} className={`slide ${s.cover ? "slide-cover" : ""}`}>
       <div className="slide-in">
         {s.title && <h2 style={{ fontSize: pt(titleSize(s.title, s.cover)) }}>{s.title}</h2>}
         {s.body && (
@@ -100,12 +90,18 @@ export function Slides({ code }: { code: string }) {
 }
 
 export function SlidesView({ code }: { code: string }) {
+  const list = useRef<HTMLDivElement>(null)
+  const n = useMemo(() => slidesOf(code).length, [code])
+  const { at, go } = usePageAt(list, n)
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto bg-paper p-4 scroll-thin sm:p-6">
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <style>{PAPER + SLIDE_CSS}</style>
-      <div className="mx-auto grid max-w-4xl gap-4">
-        <Slides code={code} />
+      <div ref={list} tabIndex={0} role="region" aria-label="Slides" className="min-h-0 flex-1 overflow-y-auto bg-paper p-4 pb-16 scroll-thin sm:p-6 sm:pb-16">
+        <div className="mx-auto grid max-w-4xl gap-4">
+          <Slides code={code} />
+        </div>
       </div>
+      <PagesBar at={at} n={n} onGo={go} />
     </div>
   )
 }

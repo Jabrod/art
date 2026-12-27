@@ -5,6 +5,7 @@
  * The page is made in a hidden frame of its own, on white, with nothing of the studio on it.
  */
 import type { ReactElement } from "react"
+import { letter } from "./office"
 
 /** How a document looks, on screen and on paper. */
 export const PAPER = `
@@ -27,13 +28,15 @@ export const PAPER = `
 `
 
 const RESET = `*{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}`
+/** Room around the text of a page, in millimetres. */
+export const MARGIN = { x: 20, y: 19 } as const
 /** No page margin, so the browser adds no address or date; the empty head and foot repeat on every page instead. */
-const SHEETS = `@page{margin:0}body{background:#fff}.page{width:100%;border-collapse:collapse}.page>thead>tr>td,.page>tfoot>tr>td{height:19mm}.page>tbody>tr>td{padding:0 20mm}`
+const sheets = () => `@page{size:${letter() ? "letter" : "A4"};margin:0}body{background:#fff}.page{width:100%;border-collapse:collapse}.page>thead>tr>td,.page>tfoot>tr>td{height:${MARGIN.y}mm}.page>tbody>tr>td{padding:0 ${MARGIN.x}mm}`
 /** 13.33 by 7.5 inches: a slide, as in the PowerPoint file. */
 const SLIDES = `@page{size:13.333in 7.5in;margin:0}body{width:13.333in}.slide{width:13.333in!important;height:7.5in!important;border-radius:0!important;box-shadow:none!important;break-after:page;break-inside:avoid}.slide:last-child{break-after:auto}`
 
 /** The styles of a page that prints. */
-export const pageCss = (kind: "doc" | "slides") => RESET + (kind === "doc" ? SHEETS : SLIDES) + PAPER
+export const pageCss = (kind: "doc" | "slides") => RESET + (kind === "doc" ? sheets() : SLIDES) + PAPER
 
 /** What goes on the page, with the margins that repeat on every sheet of a document. */
 export const framed = (kind: "doc" | "slides", content: ReactElement) =>

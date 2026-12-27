@@ -498,58 +498,10 @@ body {
     0 30px 80px -24px rgb(0 0 0 / 0.95);
 }
 
-/* Suggestion drawings (components/chat/SuggestionArt.tsx): one part moves under the pointer. */
-.tile :is(.tile-slide, .tile-lift, .tile-grow, .tile-drift, .tile-near) {
-  transition: transform 700ms var(--ease-out);
-}
-.tile:is(:hover, :focus-visible) .tile-slide {
-  transform: translateX(14px);
-}
-.tile:is(:hover, :focus-visible) .tile-lift {
-  transform: translateY(-5px);
-}
-.tile-grow {
-  transform-origin: 58px 0;
-}
-.tile:is(:hover, :focus-visible) .tile-grow {
-  transform: scaleX(1.18);
-}
-.tile:is(:hover, :focus-visible) .tile-drift {
-  transform: translateX(-14px);
-  transition-duration: 2s;
-}
-.tile:is(:hover, :focus-visible) .tile-near {
-  transform: translate(3px, 5px) scale(1.06);
-}
 @keyframes blink {
   50% {
     opacity: 0;
   }
-}
-.tile:is(:hover, :focus-visible) .tile-blink {
-  animation: blink 900ms steps(1) infinite;
-}
-@keyframes fall {
-  from {
-    transform: translateY(-10px);
-  }
-  to {
-    transform: translateY(14px);
-  }
-}
-.tile:is(:hover, :focus-visible) .tile-fall {
-  animation: fall 600ms linear infinite;
-}
-.tile:is(:hover, :focus-visible) .tile-bob {
-  --bob: -5px;
-  animation: bob 1.8s ease-in-out infinite;
-}
-.tile-voice {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.tile:is(:hover, :focus-visible) .tile-voice {
-  animation: speak 900ms ease-in-out infinite;
 }
 
 /* ── Shared controls ───────────────────────────────────────────────────────── */

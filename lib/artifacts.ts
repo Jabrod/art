@@ -366,13 +366,26 @@ export const fileName = (a: Artifact) => {
  * the panel asks. An empty origin has no storage and can't change its address, so apps get storage that lasts while they run,
  * and a link inside the page scrolls or asks the panel for the other page instead of loading the studio in the frame.
  */
-export const REPORT = `<style>@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style><script>(function(){addEventListener("message",function(e){if(e.source===parent&&e.data==="jabrodPrint")print()});var send=function(t){try{parent.postMessage({jabrodArtifact:"error",text:String(t).slice(0,600)},"*")}catch(e){}};
+export const REPORT = `<style>@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style><script>(function(){addEventListener("message",function(e){if(e.source===parent&&e.data==="jabrodPrint")print()});var opened=[];addEventListener("beforeprint",function(){var open=function(e){if(e.dataset.jabrodOpen)return;e.dataset.jabrodOpen="1";opened.push([e,e.getAttribute("style")]);["height:auto","max-height:none","overflow:visible"].forEach(function(s){s=s.split(":");e.style.setProperty(s[0],s[1],"important")})};var d=document.documentElement,b=document.body;if(!b)return;b.querySelectorAll("*").forEach(function(e){if(e.scrollHeight>e.clientHeight+4&&e.clientHeight>100&&/auto|scroll/.test(getComputedStyle(e).overflowY))for(var x=e;x&&x!==d;x=x.parentElement)open(x)});if(d.scrollHeight>innerHeight+4||opened.length||b.scrollHeight>b.clientHeight+4){open(d);open(b)}});addEventListener("afterprint",function(){opened.forEach(function(o){delete o[0].dataset.jabrodOpen;if(o[1]===null)o[0].removeAttribute("style");else o[0].setAttribute("style",o[1])});opened=[]});var send=function(t){try{parent.postMessage({jabrodArtifact:"error",text:String(t).slice(0,600)},"*")}catch(e){}};
 ["localStorage","sessionStorage"].forEach(function(k){try{window[k].length}catch(_){var m=new Map(),s={};var add=function(n,f){Object.defineProperty(s,n,{value:f})};add("getItem",function(i){return m.has(String(i))?m.get(String(i)):null});add("setItem",function(i,v){m.set(String(i),String(v))});add("removeItem",function(i){m.delete(String(i))});add("clear",function(){m.clear()});add("key",function(i){return Array.from(m.keys())[i]||null});Object.defineProperty(s,"length",{get:function(){return m.size}});Object.defineProperty(window,k,{value:s,configurable:true})}});
 ["pushState","replaceState"].forEach(function(k){var f=history[k];history[k]=function(){try{return f.apply(history,arguments)}catch(_){}}});
 addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");if(!a||e.defaultPrevented)return;var h=a.getAttribute("href");if(/^(https?:|\\/\\/)/i.test(h)){e.preventDefault();parent.postMessage({jabrodArtifact:"web",href:a.href},"*");return}if(/^[a-z][a-z0-9+.-]*:/i.test(h))return;e.preventDefault();if(h[0]==="#"){var t=h.length>1&&document.getElementById(decodeURIComponent(h.slice(1)));if(t)t.scrollIntoView({behavior:"smooth"});else if(h==="#")scrollTo(0,0)}else parent.postMessage({jabrodArtifact:"page",path:h},"*")});
 addEventListener("load",function(){var n=0,look=function(){n++;var b=document.body;if(b&&(b.innerText.trim()||b.querySelector("canvas,svg,img,video,input,button"))){parent.postMessage({jabrodArtifact:"drawn"},"*");setTimeout(function(){parent.postMessage({jabrodArtifact:"up"},"*")},1200)}else if(n<100)setTimeout(look,300);else if(!document.getElementById("out"))send("Nothing appeared on the page.")};setTimeout(look,300)});
 var where=function(x){var m=/app:\\/([^\\s:()]+):(\\d+)/.exec(x&&x.stack||"");return m?m[1]+":"+m[2]+" ":""};
 addEventListener("error",function(e){send(where(e.error)+(e.message||"A file this needs didn't load."))});addEventListener("unhandledrejection",function(e){send(where(e.reason)+(e.reason&&e.reason.message||e.reason))});})();</script>`
+
+/**
+ * A page made to be printed, sheet by sheet: it tells the panel how many sheets it has and which one is in view, and goes to
+ * the one the panel asks for. Sheets are what its own styles end a page after, or make as tall as paper.
+ */
+const PAPER_CSS = /@page\b|29[67](\.\d+)?mm|\b11in\b/i
+const SHEETS = `<script>(function(){var list=[],last="";
+var find=function(){var sel=[];var walk=function(rules){Array.from(rules||[]).forEach(function(r){if(r.cssRules&&r.cssRules.length)walk(r.cssRules);var s=r.style;if(!s||!r.selectorText)return;var b=s.breakAfter+" "+s.breakBefore+" "+s.getPropertyValue("page-break-after")+" "+s.getPropertyValue("page-break-before");if(/page|always|left|right/.test(b.replace(/avoid-page/g,""))||/^(29[67](\\.\\d+)?mm|11in|112[23]px|1056px)$/.test(s.height)||/^(29[67](\\.\\d+)?mm|11in|112[23]px|1056px)$/.test(s.minHeight))sel.push(r.selectorText)})};
+Array.from(document.styleSheets).forEach(function(s){try{walk(s.cssRules)}catch(_){}});var all=new Set();sel.forEach(function(q){try{document.querySelectorAll(q).forEach(function(e){if(e!==document.body&&e!==document.documentElement&&e.offsetHeight>400&&e.offsetWidth>300)all.add(e)})}catch(_){}});
+return Array.from(all).filter(function(e){return!Array.from(all).some(function(o){return o!==e&&o.contains(e)})}).sort(function(a,b){return a.getBoundingClientRect().top-b.getBoundingClientRect().top})};
+var tell=function(){if(list.length<2)return;var y=innerHeight*.4,at=0;var d=document.scrollingElement;if(d.scrollTop>1)list.forEach(function(e,i){if(e.getBoundingClientRect().top<=y)at=i});if(d.scrollTop>0&&d.scrollTop+innerHeight>=d.scrollHeight-2)at=list.length-1;var m=list.length+"/"+at;if(m===last)return;last=m;parent.postMessage({jabrodArtifact:"pages",n:list.length,at:at},"*")};
+var look=function(){list=find();if(list.length>1)list.forEach(function(e){if(!e.style.minHeight&&e.offsetWidth>780&&e.offsetWidth<830&&getComputedStyle(e).boxSizing==="border-box")e.style.minHeight=Math.round(e.offsetWidth*297/210)+"px"});tell()};addEventListener("load",function(){look();setTimeout(look,800)});addEventListener("scroll",tell,{passive:true,capture:true});addEventListener("resize",look);addEventListener("beforeprint",function(){list.forEach(function(e){e.style.minHeight=""})});addEventListener("afterprint",look);
+addEventListener("message",function(e){var p=e.source===parent&&e.data&&e.data.jabrodGo;if(typeof p==="number"&&list[p])list[p].scrollIntoView({behavior:"smooth",block:"start"})})})();</script>`
 
 export const safe = (js: string) => js.replace(/<\/(script)/gi, "<\\/$1")
 
@@ -389,7 +402,8 @@ export function htmlPreview(code: string, siblings: Part[] = []) {
     let used = false
     page = page.replace(LOCAL_SCRIPT, () => (used ? "" : ((used = true), `<script>${safe(js)}</script>`)))
   }
-  return /<head[^>]*>/i.test(page) ? page.replace(/<head[^>]*>/i, (h) => h + REPORT) : /<!doctype[^>]*>/i.test(page) ? page.replace(/<!doctype[^>]*>/i, (d) => d + REPORT) : `<!doctype html>${REPORT}${page}`
+  const ours = REPORT + (PAPER_CSS.test(page) ? SHEETS : "")
+  return /<head[^>]*>/i.test(page) ? page.replace(/<head[^>]*>/i, (h) => h + ours) : /<!doctype[^>]*>/i.test(page) ? page.replace(/<!doctype[^>]*>/i, (d) => d + ours) : `<!doctype html>${ours}${page}`
 }
 
 export const svgPreview = (code: string) =>

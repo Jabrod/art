@@ -188,7 +188,7 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
           style={{ minHeight: `${(compact ? 2 : rows) * (compact ? 24 : 28) + 6}px` }}
           className={`block max-h-[260px] w-full resize-none bg-transparent px-3 pt-1.5 text-ink [field-sizing:content] placeholder:text-[var(--faint)] scroll-thin ${compact ? "text-[15px] leading-6" : "text-[18px] leading-7 tracking-[-0.01em]"}`}
         />
-        {typing && <Typed key={kind} kind={kind} current={idea} onPick={takeIdea} />}
+        {typing && <Typed key={kind} kind={kind} current={idea} />}
         </div>
         <div className="mt-2 flex items-end gap-2">
           <div key={kind} className="fade flex min-w-0 flex-1 flex-wrap items-center gap-1.5">

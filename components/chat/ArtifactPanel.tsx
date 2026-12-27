@@ -11,7 +11,8 @@ import { Segmented } from "@/components/ui/Segmented"
 import { Select } from "@/components/ui/Select"
 import { BrowserPane } from "./BrowserPane"
 import { More, PickButton, PILL, Tabs, TOOLBAR, TOP, type PanelTab } from "./PanelBar"
-import { DocView, SlidesView, TableView } from "./Papers"
+import { DocView, PagesBar, useWidth } from "./Pages"
+import { SlidesView, TableView } from "./Papers"
 import { SaveMenu } from "./SaveMenu"
 import { Close } from "@/components/ui/Close"
 
@@ -230,6 +231,13 @@ function Preview({ artifact, code, files: whole, parts, onFix, onRun, onWeb, pic
   }, [loaded, artifact.view])
   const cover = usePresence(!ready && !error, 220)
   const files = useMemo(() => JSON.stringify(whole ?? parts), [whole, parts])
+  // a page made for paper: its sheets are shown whole, as wide as they print
+  const [sheets, setSheets] = useState<{ n: number; at: number }>()
+  const [zoom, setZoom] = useState<number | null>(null)
+  const [room, width] = useWidth<HTMLDivElement>()
+  const wide = sheets ? (/@page\b[^}]*landscape/i.test(code) ? 1123 : 794) + 48 : 0
+  const scale = wide && width ? (zoom ?? Math.min(1, width / wide)) : 1
+  const sized = wide && width ? { width: Math.max(width, wide * scale) / scale, height: `${100 / scale}%`, transform: `scale(${scale})`, transformOrigin: "0 0" } : undefined
   /** another page of a project, asked for by a link */
   const [page, setPage] = useState<string>()
 
@@ -285,12 +293,13 @@ function Preview({ artifact, code, files: whole, parts, onFix, onRun, onWeb, pic
   useEffect(() => {
     const heard = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return
-      const { jabrodArtifact: what, text, path, part, href } = e.data ?? {}
+      const { jabrodArtifact: what, text, path, part, href, n, at } = e.data ?? {}
       if (what === "error") {
         setError(String(text))
         say("failed", String(text))
       } else if (what === "drawn") setReady(true)
       else if (what === "up") say("ok")
+      else if (what === "pages" && Number.isInteger(n) && Number.isInteger(at) && n > 1 && n < 1000 && at >= 0 && at < n) setSheets({ n, at })
       else if (what === "pick" && now.current.picking) now.current.onPicked(partFrom(part))
       else if (what === "web" && /^https?:/.test(String(href))) now.current.onWeb?.(String(href))
       else if (what === "page" && artifact.view === "project") setPage(String(path))
@@ -321,7 +330,10 @@ function Preview({ artifact, code, files: whole, parts, onFix, onRun, onWeb, pic
           <Loader2 className="size-5 animate-spin text-ink/70" />
         </div>
       )}
-      {doc !== null && <iframe ref={frame} title={artifact.title} srcDoc={doc} sandbox="allow-scripts allow-forms allow-modals" referrerPolicy="no-referrer" onLoad={() => setLoaded(true)} className="min-h-0 w-full flex-1 border-0 bg-white" />}
+      <div ref={room} className={`relative min-h-0 flex-1 ${sized ? "overflow-x-auto overflow-y-hidden scroll-thin" : ""}`}>
+        {doc !== null && <iframe ref={frame} title={artifact.title} srcDoc={doc} sandbox="allow-scripts allow-forms allow-modals" referrerPolicy="no-referrer" onLoad={() => setLoaded(true)} style={sized} className="block size-full max-w-none border-0 bg-white" />}
+      </div>
+      {sheets && !error && <PagesBar at={sheets.at} n={sheets.n} zoom={scale} onZoom={setZoom} onGo={(p) => frame.current?.contentWindow?.postMessage({ jabrodGo: p }, "*")} />}
       {error && (
         <div role="alert" className="rise flex shrink-0 items-center gap-3 border-t border-[var(--line-strong)] bg-paper-3 px-4 py-2.5 text-[13px] leading-5 text-ink">
           <p className="min-w-0 flex-1 break-words font-mono text-[12px]">{error}</p>
