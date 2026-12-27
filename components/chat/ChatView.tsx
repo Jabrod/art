@@ -7,7 +7,7 @@
  */
 import { createPortal } from "react-dom"
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AppWindow, Clapperboard, FileText, Globe, Image as ImageIcon, List, Pencil, Plus, RefreshCw, SquareTerminal, Upload } from "lucide-react"
+import { AppWindow, ArrowDown, Clapperboard, FileText, Globe, Image as ImageIcon, List, Pencil, Plus, RefreshCw, SquareTerminal, Upload } from "lucide-react"
 import { BASE, useApp } from "@/lib/app-state"
 import { artifactsIn, gather, type Artifact } from "@/lib/artifacts"
 import { filesIn } from "@/lib/project"
@@ -38,6 +38,7 @@ import { SkillsDialog } from "./SkillsDialog"
 import { AppCard } from "./RunningApp"
 import { Asks, Going, Work, type LogStep } from "./Steps"
 import { pieces } from "@/lib/turns"
+import { useReading } from "./useReading"
 import { useExtras } from "./useExtras"
 
 const OVERVIEW_KEY = "jabrod-art:overview"
@@ -102,11 +103,10 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const [bar, setBar] = useState<HTMLElement | null>(null)
   const [edits, setEdits] = useState<Record<string, string>>({})
   const made = useMaking((s) => (chatId ? s.chats[chatId] : undefined)) ?? NONE
+  const { scroll, body, room, below, onScroll, hold, toEnd } = useReading(compact || loading || messages.length + made.length > 0, [messages, made])
   const settings = useMaker((s) => s.s)
   const setMaker = useMaker((s) => s.set)
   const abortRef = useRef<AbortController | null>(null)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const stickRef = useRef(true)
   const busyRef = useRef(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const emptyRef = useRef(false)
@@ -181,25 +181,19 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         if (!live || busyRef.current) return
         setMessages(messages)
         setModel(model)
-        stickRef.current = true
+        toEnd()
       })
       .catch((e) => live && toast(e instanceof Error ? e.message : "Couldn't open this chat.", "error"))
       .finally(() => live && setLoading(false))
     return () => {
       live = false
     }
-  }, [initialId, toast])
+  }, [initialId, toast, toEnd])
 
   // Coming back to this chat shows it at once.
   useEffect(() => {
     if (chatId && !streaming && messages.length > 0) keepChat(chatId, { model, messages })
   }, [chatId, streaming, messages, model])
-
-  // Keep the newest turn in view while it arrives, unless the person scrolled up.
-  useEffect(() => {
-    const el = scrollRef.current
-    if (el && stickRef.current) el.scrollTop = el.scrollHeight
-  }, [messages, made])
 
   // Everything built in this chat. Its place in the chat names it, so edits survive a reload.
   // A page in several files runs once the reply has brought them all.
@@ -414,11 +408,6 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     })
   }, [])
 
-  const onScroll = () => {
-    const el = scrollRef.current
-    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-  }
-
   const pickModel = (id: string) => {
     setModel(id)
     try {
@@ -448,7 +437,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     if (!built) return
     setStarting(true)
     setInput("")
-    stickRef.current = true
+    toEnd()
     try {
       const id = await ensureChat(text.replace(/\s+/g, " ").slice(0, 60))
       // leaving the home screen, the composer travels to the foot of the chat
@@ -484,7 +473,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         clear()
       }
       setEditing(null)
-      stickRef.current = true
+      hold(on ? "reply" : "mine")
       let id = chatId
       const now = new Date().toISOString()
       const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", content: text, files: going, skills: instead ? instead.skills : extra.skills?.map((s) => s.name), search: extra.search, createdAt: now }
@@ -551,7 +540,10 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         const message = e instanceof ArtError || e instanceof Error ? e.message : "The assistant couldn't answer. Try again."
         // never sent: the chat is as it was
         if (saved) setMessages((m) => m.filter((x) => !(x.id === replyId && !x.content)))
-        else setMessages(before)
+        else {
+          setMessages(before)
+          toEnd()
+        }
         toast(message, "error")
         if (e instanceof ArtError && (e.code === "insufficient_credits" || e.code === "pro_required")) {
           loadMe()
@@ -571,7 +563,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         inputRef.current?.focus()
       }
     },
-    [input, extras.attached, take, clear, restore, streaming, chatId, model, boardId, compact, chatModels, ensureChat, upsertChat, onChatCreated, openFile, toast, loadMe],
+    [input, extras.attached, take, clear, restore, streaming, chatId, model, boardId, compact, chatModels, ensureChat, upsertChat, onChatCreated, openFile, toast, loadMe, hold, toEnd],
   )
 
   const stop = () => abortRef.current?.abort()
@@ -835,8 +827,8 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
           </header>
         )}
         {!compact && bar && createPortal(toggles(true), bar)}
-        <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto scroll-thin">
-          <div className={`mx-auto w-full ${compact ? "px-4 py-4" : "max-w-3xl px-4 py-8 sm:px-6"}`}>
+        <div ref={scroll} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto scroll-thin">
+          <div ref={body} className={`mx-auto w-full ${compact ? "px-4 py-4" : "max-w-3xl px-4 py-8 sm:px-6"}`}>
             {loading && (
               <div role="status" aria-label="Opening the chat">
                 <div className="skeleton ml-auto h-11 w-1/2 rounded-3xl" />
@@ -849,7 +841,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
               making ? (
                 <MediaTurn key={making.id} fresh={making.createdAt > opened} making={making} onRetry={again} onReuse={reuse} onAdd={onAddAssets} />
               ) : m!.role === "user" ? (
-                <div key={m!.id} className={`group/mine mb-6 flex flex-col items-end ${m!.createdAt > opened ? "rise" : ""}`}>
+                <div key={m!.id} data-turn="mine" className={`group/mine mb-6 flex flex-col items-end ${m!.createdAt > opened ? "rise" : ""}`}>
                   <Sent files={m!.files} skills={m!.skills} search={m!.search} />
                   {editing?.id === m!.id ? (
                     <form
@@ -883,8 +875,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
                   ) : (
                     m!.content && <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-lg bg-paper-3 px-4 py-2.5 text-[15px] leading-6 text-ink">{m!.content}</div>
                   )}
-                  {canEdit && !streaming && editing?.id !== m!.id && (m!.saved || !m!.id.startsWith("u-")) && (
-                    <span className="mt-1 flex opacity-0 transition-opacity focus-within:opacity-100 group-hover/mine:opacity-100 pointer-coarse:opacity-100">
+                  {canEdit && editing?.id !== m!.id && (
+                    // its place is kept while a reply is written, or the text would jump when it ends
+                    <span className={`${streaming || !(m!.saved || !m!.id.startsWith("u-")) ? "invisible" : ""} mt-1 flex opacity-0 transition-opacity focus-within:opacity-100 group-hover/mine:opacity-100 pointer-coarse:opacity-100`}>
                       {m!.content && <CopyButton text={m!.content} />}
                       <button className="icon-btn !size-7" aria-label="Edit" title="Edit" onClick={() => setEditing({ id: m!.id, text: m!.content })}>
                         <Pencil className="size-3.5" />
@@ -893,7 +886,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
                   )}
                 </div>
               ) : (
-                <div key={m!.id} className="group mb-10">
+                <div key={m!.id} data-turn="reply" className="group mb-10">
                   <Told m={m!} steps={workOf(m!)} live={streaming && m!.id === lastId}>
                     {(text) => <Markdown text={text} renderPrompt={promptCard} onOpen={showCode} folders={folders} />}
                   </Told>
@@ -936,9 +929,17 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
                 </div>
               ),
             )}
+            <div ref={room} aria-hidden />
           </div>
         </div>
-        <div className={compact ? "p-2.5 pt-1" : "mx-auto w-full max-w-3xl px-3 pb-3 pt-1 sm:px-6 sm:pb-5"}>{composer}</div>
+        <div className={`relative ${compact ? "p-2.5 pt-1" : "mx-auto w-full max-w-3xl px-3 pb-3 pt-1 sm:px-6 sm:pb-5"}`}>
+          {below && (
+            <button type="button" onClick={toEnd} aria-label="Go to the end" title="Go to the end" className="fade absolute -top-12 left-1/2 z-10 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-[var(--line-strong)] bg-paper-3 text-ink shadow-lg transition-colors hover:bg-paper-2">
+              <ArrowDown className="size-4" />
+            </button>
+          )}
+          {composer}
+        </div>
       </div>
       <Lightbox asset={view} onClose={() => setView(null)} />
       {!compact && wantsOverview && !openArtifact && <div className="contents max-lg:hidden">{overview()}</div>}
