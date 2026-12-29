@@ -24,8 +24,16 @@ export async function copyLink(asset: AssetRef) {
   }
 }
 
-/** Canva opens a new design with nothing in it, so the picture travels on the clipboard. */
+/**
+ * The picture as a design in the person's own Canva, which comes back to the Library with Return. Where Canva isn't
+ * connected, it opens an empty design and the picture travels on the clipboard.
+ */
 export async function toCanva(asset: AssetRef) {
+  if (useApp.getState().models?.features?.includes("canva")) {
+    const tab = window.open(`/api/art/canva/open?asset=${encodeURIComponent(asset.id)}`, "_blank")
+    if (!tab) say("Allow pop-ups for this site, then try again.", "error")
+    return
+  }
   try {
     await copyPicture(asset.url)
   } catch {
