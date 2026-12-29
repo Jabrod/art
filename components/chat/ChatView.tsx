@@ -24,7 +24,9 @@ import { ArtError, store, type AppRun, type ChatEvent, type ChatMessage, type Li
 import { BoardPicker } from "@/components/ui/BoardPicker"
 import { MediaCard } from "@/components/studio/MediaCard"
 import { plain } from "@/lib/places"
+import { asLibrary, tell } from "@/lib/library"
 import { useViewer } from "@/lib/viewer"
+import { ClipComing, useClips } from "./Clips"
 import { Stage } from "@/components/studio/Stage"
 import { AppsDialog } from "./AppsDialog"
 import type { Part } from "@/lib/pick"
@@ -38,6 +40,9 @@ import { CopyButton, Markdown } from "./Markdown"
 import { FileCards, fileIcon, lookOf } from "./Files"
 import { MediaTurn } from "./MediaTurn"
 import { ModelWall } from "./ModelWall"
+import { Designs } from "@/components/studio/Designs"
+import { promptOf, subjectOf, type Design } from "@/lib/designs"
+import { useMaterials } from "@/lib/materials"
 import { SkillsDialog } from "./SkillsDialog"
 import { AppCard } from "./RunningApp"
 import { Asks, Going, Work, type LogStep } from "./Steps"
@@ -548,7 +553,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
           setTimeout(() => openFile(e.made))
         }
         if ("app" in e && !compact && window.innerWidth >= 1024) setTimeout(() => showTabRef.current(`app.${e.app.id}`))
-        change(replyId, (x) => ("app" in e ? { ...x, app: e.app } : "step" in e ? { ...x, steps: x.steps?.some((s) => s.id === e.step.id) ? x.steps.map((s) => (s.id === e.step.id ? e.step : s)) : [...(x.steps ?? []), e.step] } : "plan" in e ? { ...x, plan: e.plan } : "end" in e ? { ...x, end: e.end } : "made" in e ? { ...x, made: [...(x.made ?? []).filter((f) => f.name !== e.made.name), e.made] } : "ask" in e ? { ...x, asks: [...(x.asks ?? []), e.ask] } : { ...x, assets: [...(x.assets ?? []), e.asset] }))
+        change(replyId, (x) => ("app" in e ? { ...x, app: e.app } : "step" in e ? { ...x, steps: x.steps?.some((s) => s.id === e.step.id) ? x.steps.map((s) => (s.id === e.step.id ? e.step : s)) : [...(x.steps ?? []), e.step] } : "plan" in e ? { ...x, plan: e.plan } : "end" in e ? { ...x, end: e.end } : "made" in e ? { ...x, made: [...(x.made ?? []).filter((f) => f.name !== e.made.name), e.made] } : "ask" in e ? { ...x, asks: [...(x.asks ?? []), e.ask] } : "clip" in e ? { ...x, clips: [...(x.clips ?? []), e.clip] } : "asset" in e ? { ...x, assets: [...(x.assets ?? []), e.asset] } : x))
+        // the Library and what was made here know about it straight away
+        if ("asset" in e) tell({ added: [asLibrary({ ...e.asset, source: "generated" })] })
       }
       let shownMade = false
       let shownTerminal = false
@@ -570,6 +577,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
           {
             ...pickChat(chatModels.find((m) => m.id === model), useMaker.getState().s),
             ...extra,
+            media: mediaHere(id),
             ...(on ? { go: true, apps: extras.apps.map((a) => a.id) } : instead ? { skills: undefined, replace: instead.saved ?? instead.id } : { files }),
           },
           {
@@ -709,6 +717,8 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     [onAddPrompt, compose],
   )
 
+  useClips(messages, setMessages, boardId, streaming)
+
   const again = useCallback((m: Making) => chatId && retry(chatId, m), [chatId])
   const reuse = useCallback((m: Making) => compose(m.kind, plain(m.prompt)), [compose])
 
@@ -739,6 +749,22 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     },
     [setMaker, models],
   )
+  /** A card of the home screen: its prompt in the box, its subject selected so typing replaces it. */
+  const [design, setDesign] = useState<Design>()
+  const pickDesign = (d: Design) => {
+    const refs = d.film ? 0 : useMaterials.getState().refs.length
+    const was = useMaker.getState().s.place
+    if (d.place) setMaker({ place: d.place })
+    else setMaker({ ...(design?.place && design.place === was && { place: "" }), ...(d.shape && !refs && { imageAspect: d.shape }) })
+    setDesign(d)
+    setKind(d.film ? "video" : "image")
+    setInput(promptOf(d, refs))
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.setSelectionRange(0, subjectOf(d, refs).length)
+      inputRef.current?.scrollIntoView({ block: "center", behavior: "smooth" })
+    })
+  }
   const panel = usePresence(compact ? openArtifact : null)
   const drawer = usePresence(sheet)
   const title = useApp((s) => s.chats.find((c) => c.id === chatId)?.title) ?? "New chat"
@@ -820,9 +846,14 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
             {KIND[kind].title}
           </h1>
           {composer}
+          {(kind === "image" || kind === "video") && (
+            <div key={`ideas-${kind}`} className="fade relative z-[2] mt-10 [mask-image:linear-gradient(to_right,transparent,#000_7%,#000_93%,transparent)]">
+              <Designs only={kind === "video" ? "Animate" : undefined} picked={design && input.endsWith(`, ${design.look}.`) ? design.id : undefined} onPick={pickDesign} />
+            </div>
+          )}
           <div className="relative z-[2]">
             <Recent />
-            {models && models.chat.length > 0 && <ModelWall models={models} picked={picked} onPick={pickFromWall} />}
+            {models && models.chat.length > 0 && <ModelWall models={models} kind={kind} picked={picked} onKind={(k) => (setKind(k), inputRef.current?.focus(), inputRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }))} onPick={pickFromWall} />}
           </div>
         </div>
       </div>
@@ -955,6 +986,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
                       ))}
                     </div>
                   ) : null}
+                  {m!.clips?.map((c) => <ClipComing key={c.id} clip={c} />)}
                   {m!.asks?.length && !(streaming && m!.id === lastId) ? <Asks asks={m!.asks} onAnswer={(list) => answer(m!, list)} /> : null}
                   {m!.end && m!.id === lastId && !streaming && !m!.asks?.some((a) => a.state === "waiting") && (
                     <p className="my-3 flex flex-wrap items-center gap-3 text-[14.5px]">
@@ -1000,6 +1032,12 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       {panelEl}
     </div>
   )
+}
+
+/** What was made in this chat by the Image, Video and Voice tabs, oldest first: the assistant can work on it too. */
+const mediaHere = (chatId: string) => {
+  const ids = [...(useMaking.getState().chats[chatId] ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).flatMap((m) => m.assets.filter((a) => !a.url.startsWith("idb:")).map((a) => a.id))
+  return ids.length ? ids.slice(-60) : undefined
 }
 
 /** What was still going when its reply ended was stopped. */

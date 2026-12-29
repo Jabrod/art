@@ -107,10 +107,10 @@ export interface ChatOptions {
 }
 
 /** What a chat message can carry besides words. The studio shows a control only for what the API says it takes. */
-export type ChatFeature = "files" | "skills" | "search" | "edit" | "tools" | "apps" | "transcribe" | "browser" | "computer" | "memory" | "library"
+export type ChatFeature = "files" | "skills" | "search" | "edit" | "tools" | "apps" | "transcribe" | "browser" | "computer" | "memory" | "library" | /** it changes, converts and makes media itself, and starts sessions */ "agent" | /** designs go to Canva and come back */ "canva"
 
-/** The text of a document, or a picture from the Library. */
-export type ChatFile = { kind: "text"; name: string; text?: string; /** only the first part of it */ cut?: boolean } | { kind: "image"; name: string; assetId?: string; url?: string }
+/** The text of a document, or a picture from the Library. `original`: where the file itself is, as it was attached. */
+export type ChatFile = { kind: "text"; name: string; text?: string; /** only the first part of it */ cut?: boolean; original?: string } | { kind: "image"; name: string; assetId?: string; url?: string; original?: string }
 
 export interface MessageExtras extends ChatOptions {
   files?: ChatFile[]
@@ -120,14 +120,37 @@ export interface MessageExtras extends ChatOptions {
   apps?: string[]
   /** An earlier message of the person's that this one takes the place of, with all that followed. Files and skills left out stay as they were. */
   replace?: string
+  /** What was picked on the Images or Videos page. */
+  want?: Want
+  /** ids of what was made on the page itself in this chat, oldest first */
+  media?: string[]
   /** Carry on with the last reply: no message of the person's goes with it. */
   go?: boolean
+}
+
+export interface Want {
+  kind: "image" | "video"
+  model?: string
+  aspect?: string
+  quality?: string
+  seconds?: number
+  resolution?: string
+  sound?: boolean
+}
+
+/** A clip that was still being made when the reply went on without it. */
+export interface ComingClip {
+  id: string
+  job: string
+  prompt: string
+  aspect?: string
+  error?: string
 }
 
 /** Something the assistant did on its way to a reply. */
 export interface Step {
   id: string
-  tool: "search" | "read" | "image" | "app" | "run" | "file" | "get" | "remember" | "forget" | "chats"
+  tool: "search" | "read" | "image" | "app" | "run" | "file" | "get" | "remember" | "forget" | "chats" | "change" | "clip" | "voice" | "find" | "session"
   /** what it is about: the search, the page, the app's action */
   text: string
   url?: string
@@ -142,6 +165,9 @@ export interface Step {
   removed?: number
   /** how much of the reply was written when it began */
   at?: number
+  /** a session: what it did, and the chat it is kept in */
+  steps?: Step[]
+  chat?: string
 }
 
 /** An app that runs on the assistant's computer. */
@@ -190,7 +216,7 @@ export interface Ask {
 }
 
 /** What arrives between the words of a reply. */
-export type ChatEvent = { step: Step } | { ask: Ask } | { asset: LibraryAsset } | { made: MadeFile } | { app: AppRun } | { plan: PlanPart[] } | { end: EndedBy }
+export type ChatEvent = { step: Step } | { ask: Ask } | { asset: LibraryAsset } | { clip: ComingClip } | { made: MadeFile } | { app: AppRun } | { plan: PlanPart[] } | { end: EndedBy }
 
 export interface ConnectedApp {
   id: string
@@ -228,12 +254,12 @@ export interface Models {
   tools?: Record<EditTool, number>
 }
 
-export type EditTool = "fill" | "erase" | "cutout" | "expand" | "upscale"
+export type EditTool = "fill" | "erase" | "cutout" | "expand" | "upscale" | "mark"
 export interface EditRequest {
   tool: EditTool
   image: string
   prompt?: string
-  /** PNG as base64, white where it may change */
+  /** PNG as base64, white where it may change; for mark, a copy with the marks on it */
   mask?: string
   /** how much to add on each side, as a part of the width or height */
   sides?: { top: number; right: number; bottom: number; left: number }
@@ -334,6 +360,7 @@ export interface ChatMessage {
   plan?: PlanPart[]
   end?: EndedBy
   assets?: LibraryAsset[]
+  clips?: ComingClip[]
   made?: MadeFile[]
   app?: AppRun
   /** the server's id, for a message sent while this chat was open */
@@ -363,6 +390,8 @@ export interface BoardStore {
   saveBoard(id: string, change: { title?: string; doc?: BoardDoc; thumbnail?: string | null }, updatedAt: string): Promise<SaveResult>
   deleteBoard(id: string): Promise<void>
   upload(file: File, boardId: string | null, info: UploadInfo, onProgress?: (fraction: number) => void): Promise<AssetRef>
+  /** Keeps a file as it is with a chat message, not in the Library. Gives its address. */
+  attach?(file: File): Promise<string>
   /** A URL the browser can play or show (remote URLs as they are; local blobs as object URLs). */
   resolveUrl(asset: AssetRef): Promise<string>
   generateImage(req: ImageRequest): Promise<{ assets: AssetRef[]; credits: Credits }>

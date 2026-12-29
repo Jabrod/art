@@ -38,7 +38,10 @@ export async function picture(from: CanvasImageSource, w: number, h: number, nam
   return { kind: "image", name, assetId: asset.id, url: asset.url }
 }
 
-async function readPicture(file: File) {
+/** What an image model takes as it is. */
+const FINE = /^image\/(png|jpeg|webp)$/
+
+async function readPicture(file: File, whole = false): Promise<ChatFile[]> {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
@@ -46,7 +49,14 @@ async function readPicture(file: File) {
     await img.decode().catch(() => {
       throw cantRead(file.name, "is a picture this browser can't open. Save it as a JPG")
     })
-    return [await picture(img, img.naturalWidth || 1024, img.naturalHeight || 1024, file.name)]
+    const [w, h] = [img.naturalWidth || 1024, img.naturalHeight || 1024]
+    // edits work on this file, so it goes up untouched where it can
+    if (whole && FINE.test(file.type) && file.size <= 4 * 1024 * 1024 && Math.max(w, h) <= 2048) {
+      const asset = await store.upload(file, null, { kind: "image", width: w, height: h })
+      return [{ kind: "image", name: file.name, assetId: asset.id, url: asset.url }]
+    }
+    const [small, original] = await Promise.all([picture(img, w, h, file.name), whole && file.size <= KEPT ? store.attach?.(file) : undefined])
+    return [original ? { ...small, original } : small]
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -345,14 +355,46 @@ async function wordsIn(b: Uint8Array, name: string, depth = 0): Promise<string |
 export const fileWords = (b: Uint8Array, name: string) => wordsIn(b, name)
 
 /** What the chat can use from a file, or an error in plain words. */
-export async function readFile(file: File): Promise<ChatFile[]> {
+/** The most of a file that is kept as it is. */
+const KEPT = 100 * 1024 * 1024
+const isPicture = (f: File) => /^image\//.test(f.type) || CAMERA.test(f.name)
+
+/**
+ * What goes with a message. With `whole` the file itself goes too, for an assistant that can work on it: then a file
+ * this browser can't read is still worth sending.
+ */
+export async function readFile(file: File, whole = false): Promise<ChatFile[]> {
+  if (!whole || !store.attach || !file.size || file.size > KEPT) return wordsOf(file)
+  if (isPicture(file) && (await readable(file))) return readPicture(file, true)
+  const [read, original] = await Promise.all([
+    wordsOf(file).catch((e: unknown) => {
+      if (e instanceof ArtError && e.code === "file") return null
+      throw e
+    }),
+    store.attach(file),
+  ])
+  if (!read) return [{ ...textFile(file.name, "[This browser couldn't read it. The file itself comes with the message.]"), original }]
+  const at = read.findIndex((f) => f.kind === "text")
+  if (at < 0) return [{ ...textFile(file.name, `[Its ${read.length === 1 ? "page comes as a picture" : `first ${read.length} pages come as pictures`}.]`), original }, ...read]
+  return read.map((f, i) => (i === at ? { ...f, original } : f))
+}
+
+/** Whether this browser can show the picture. */
+async function readable(file: File) {
+  const pic = await createImageBitmap(file).catch(() => null)
+  pic?.close()
+  // drawings have no pixels of their own, but show well
+  return Boolean(pic) || /svg/.test(file.type)
+}
+
+async function wordsOf(file: File): Promise<ChatFile[]> {
   const { name, type } = file
   if (!file.size) throw cantRead(name, "is empty")
   const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer())
   // some systems call TypeScript a video, so what looks like text is text
   if ((/^(video|audio)\//.test(type) || MEDIA.test(name)) && plainText(head) === null) return (await import("@/lib/attach-media")).readMedia(file)
   if (file.size > FILE_LIMITS.bytes) throw cantRead(name, "is bigger than 40 MB")
-  if (/^image\//.test(type) || CAMERA.test(name)) return readPicture(file)
+  if (isPicture(file)) return readPicture(file)
   if (starts(head, "%PDF")) return readPdf(file)
 
   const b = new Uint8Array(await file.arrayBuffer())

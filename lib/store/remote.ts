@@ -38,6 +38,39 @@ async function call<T>(path: string, init: RequestInit & { json?: unknown } = {}
 
 const toBoard = (b: { id: string; title: string; doc: unknown; updatedAt: string }): Board => ({ ...b, doc: parseBoardDoc(b.doc) })
 
+/** The person's own folder in the store. Files go nowhere else, and it stays the same while they are signed in. */
+let folder: Promise<string> | null = null
+const ownFolder = () =>
+  (folder ??= call<{ folder: string }>("/upload").then(
+    (r) => r.folder,
+    (e) => {
+      folder = null
+      throw e
+    },
+  ))
+
+const ATTACHED = /^(application\/(pdf|msword|rtf|epub\+zip|zip|vnd\.(ms-(excel|powerpoint)|openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|oasis\.opendocument\.(text|spreadsheet|presentation)))|text\/(plain|csv)|image\/(png|jpeg|webp|gif|avif|heic|heif|tiff|bmp)|video\/(mp4|webm|quicktime)|audio\/(mpeg|wav|x-wav|ogg|webm|mp4|aac|x-m4a|flac))$/
+
+/** Sends a file straight from the browser to the store. */
+async function send(file: File, to: "uploads" | "attached", about: Record<string, unknown>, type: string, onProgress?: (fraction: number) => void) {
+  // letters and digits only, and still its own ending
+  const name = file.name.normalize("NFKD").replace(/[^\w.-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file"
+  try {
+    return await blobUpload(`${await ownFolder()}${to}/${name}`, file, {
+      access: "public",
+      handleUploadUrl: `${BASE}/upload`,
+      clientPayload: JSON.stringify({ ...about, size: file.size }),
+      multipart: file.size > 20 * 1024 * 1024,
+      contentType: type,
+      onUploadProgress: (p) => onProgress?.(p.percentage / 100),
+    })
+  } catch (error) {
+    if (error instanceof ArtError) throw error
+    const message = error instanceof Error ? error.message : ""
+    throw new ArtError(message.includes("not allowed") || message.includes("size") ? `${file.name} can't be uploaded: ${message}` : `Couldn't upload ${file.name}. Try again.`, "upload")
+  }
+}
+
 /** How long a reply may be quiet before the saved chat is asked for it, ms. */
 const QUIET = 12_000
 
@@ -94,27 +127,14 @@ export const remoteStore: BoardStore = {
     await call(`/boards/${id}`, { method: "DELETE" })
   },
   upload: async (file, boardId, info, onProgress) => {
-    const safeName = file.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "file"
-    let blob
-    try {
-      blob = await blobUpload(`art/${safeName}`, file, {
-        access: "public",
-        handleUploadUrl: `${BASE}/upload`,
-        clientPayload: JSON.stringify({ boardId, kind: info.kind, size: file.size }),
-        multipart: file.size > 20 * 1024 * 1024,
-        contentType: file.type,
-        onUploadProgress: (p) => onProgress?.(p.percentage / 100),
-      })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : ""
-      throw new ArtError(message.includes("not allowed") || message.includes("size") ? `${file.name} can't be uploaded: ${message}` : `Couldn't upload ${file.name}. Try again.`, "upload")
-    }
+    const blob = await send(file, "uploads", { boardId, kind: info.kind }, file.type, onProgress)
     const { asset } = await call<{ asset: AssetRef }>("/assets", {
       method: "POST",
       json: { boardId, url: blob.url, pathname: blob.pathname, name: file.name, mime: file.type, bytes: file.size, ...info },
     })
     return asset
   },
+  attach: async (file) => (await send(file, "attached", { kind: "attached" }, ATTACHED.test(file.type) ? file.type : "application/octet-stream")).url,
   resolveUrl: async (asset) => asset.url,
   generateImage: (req) => call("/generate/image", { method: "POST", json: req }),
   generateSpeech: (req) => call("/generate/speech", { method: "POST", json: req }),
@@ -195,7 +215,7 @@ export const remoteStore: BoardStore = {
         credentials: "include",
         headers: { "content-type": "application/json" },
         // a picture's address is the server's to know
-        body: JSON.stringify({ content, model, ...options, events: true, files: options?.files?.map((f) => (f.kind === "image" ? { kind: f.kind, name: f.name, assetId: f.assetId } : f)) }),
+        body: JSON.stringify({ content, model, ...options, events: true, files: options?.files?.map((f) => (f.kind === "image" ? { kind: f.kind, name: f.name, assetId: f.assetId, original: f.original } : f)) }),
         signal: signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal,
       })
     } catch (error) {

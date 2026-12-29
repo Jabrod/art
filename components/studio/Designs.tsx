@@ -13,7 +13,7 @@ interface Props {
   picked?: string
   onPick: (d: Design) => void
   /** the card in front, as it changes */
-  onFront: (picture: string) => void
+  onFront?: (picture: string) => void
 }
 
 export function Designs({ only, picked, onPick, onFront }: Props) {
@@ -76,7 +76,7 @@ export function Designs({ only, picked, onPick, onFront }: Props) {
 
   const shown = cards[Math.min(front, cards.length - 1)]
   const picture = pictureOf(shown)
-  useEffect(() => tell.current(picture), [picture])
+  useEffect(() => tell.current?.(picture), [picture])
 
   return (
     <section aria-label="Ideas" className="relative">
@@ -152,7 +152,7 @@ export function Designs({ only, picked, onPick, onFront }: Props) {
 }
 
 /** The clip of the card in front, over its first frame once it plays. */
-function Film({ src }: { src: string }) {
+export function Film({ src }: { src: string }) {
   const [playing, setPlaying] = useState(false)
   return <video src={src} muted loop autoPlay playsInline disablePictureInPicture tabIndex={-1} aria-hidden onPlaying={() => setPlaying(true)} className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${playing ? "" : "opacity-0"}`} />
 }

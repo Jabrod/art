@@ -37,6 +37,11 @@ const SAID: Record<string, (steps: { text: string }[]) => string> = {
   remember: (s) => `remembered ${n(s.length, "note")}`,
   forget: (s) => `forgot ${n(s.length, "note")}`,
   chats: () => "looked in your chats",
+  change: (s) => `changed ${n(s.length, "picture")}`,
+  clip: (s) => `made ${n(s.length, "clip")}`,
+  voice: (s) => `recorded ${n(s.length, "voiceover")}`,
+  find: () => "looked in your Library",
+  session: (s) => `ran ${n(s.length, "session")}`,
 }
 
 /** "Wrote 3 files, ran a command", in the order it was first done. */

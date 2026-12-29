@@ -1,13 +1,24 @@
 "use client"
 
-/** Every model the API offers, under the kind of work it does. Picking one sets up the composer. */
+/** Every model the API offers, under something it made. Picking one sets up the composer. */
 import { memo } from "react"
+import { pub } from "@/lib/app-state"
 import { KIND, STUDIO_KINDS, type StudioKind } from "@/lib/kinds"
 import type { Models } from "@/lib/store"
-import { KindArt } from "@/components/ui/KindArt"
+import { Film } from "@/components/studio/Designs"
+import { useReducedMotion } from "@/lib/motion"
 import { modelRows } from "@/components/ui/ModelPicker"
 
-export const ModelWall = memo(function ModelWall({ models, picked, onPick }: { models: Models; picked: Record<StudioKind, string | undefined>; onPick: (kind: StudioKind, id: string) => void }) {
+/** Made in the Studio: a picture for each kind, and the clip it is the first frame of. */
+const SHOWN: Record<StudioKind, { picture: string; film?: string }> = {
+  chat: { picture: "/art/studio-desk.webp" },
+  image: { picture: "/art/designs/scrapbook.webp" },
+  video: { picture: "/art/designs/paper-world.webp", film: "/art/designs/paper-world.mp4" },
+  audio: { picture: "/art/microphone.webp" },
+}
+
+export const ModelWall = memo(function ModelWall({ models, kind, picked, onKind, onPick }: { models: Models; kind: StudioKind; picked: Record<StudioKind, string | undefined>; onKind: (kind: StudioKind) => void; onPick: (kind: StudioKind, id: string) => void }) {
+  const still = useReducedMotion()
   return (
     <section aria-labelledby="models" className="mt-16">
       <h2 id="models" className="font-display text-3xl">
@@ -17,9 +28,16 @@ export const ModelWall = memo(function ModelWall({ models, picked, onPick }: { m
         {STUDIO_KINDS.map((k) => {
           const rows = modelRows(models, k)
           if (rows.length === 0) return null
+          const { picture, film } = SHOWN[k]
           return (
             <div key={k} data-kind={k} className="min-w-0">
-              <KindArt kind={k} className="aspect-[16/9] w-full rounded-2xl" />
+              <button type="button" aria-pressed={k === kind} aria-label={KIND[k].label} onClick={() => onKind(k)} className={`group/art relative block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-paper-3 focus-visible:outline-offset-4 ${k === kind ? "outline-2 outline-offset-4 outline-white" : ""}`}>
+                <span className="absolute inset-0 transition-transform duration-500 ease-out group-hover/art:scale-[1.04]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={pub(picture)} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-cover" />
+                  {film && !still && <Film src={pub(film)} />}
+                </span>
+              </button>
               <h3 className="mt-3 flex items-baseline justify-between px-2 text-[17px] font-semibold">
                 {KIND[k].label} <span className="text-[14px] font-medium text-[var(--faint)]">{rows.length}</span>
               </h3>

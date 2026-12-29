@@ -5,7 +5,8 @@
  * result; and the card that asks before something changes in a connected app.
  */
 import { useEffect, useRef, useState } from "react"
-import { Check, ChevronRight, Loader2, X } from "lucide-react"
+import Link from "next/link"
+import { Check, ChevronRight, Loader2, MessageSquare, X } from "lucide-react"
 import type { Ask, PlanPart, Step } from "@/lib/store"
 import { MARK, markPath } from "@/lib/mark"
 import { summary } from "@/lib/turns"
@@ -28,6 +29,11 @@ const VERB: Record<LogTool, [now: string, done: string]> = {
   remember: ["Remembering", "Remembered"],
   forget: ["Forgetting", "Forgot"],
   chats: ["Looking in your chats for", "Looked in your chats for"],
+  change: ["Changing", "Changed"],
+  clip: ["Making a clip of", "Made a clip of"],
+  voice: ["Recording", "Recorded"],
+  find: ["Looking for", "Found"],
+  session: ["Working on", "Finished"],
   think: ["Thinking", "Thought"],
 }
 const verb = (s: LogStep) => (VERB[s.tool] ?? VERB.app)[s.state === "run" ? 0 : 1]
@@ -116,6 +122,36 @@ function Row({ s }: { s: LogStep }) {
           <ChevronRight className={`size-3.5 shrink-0 self-center transition-transform duration-200 ${open ? "rotate-90" : ""}`} />
         </button>
         {open && <Terminal s={s} />}
+      </>
+    )
+  }
+  if (s.steps || s.chat) {
+    // a session shows what it does while it does it
+    const open = wants ?? s.state === "run"
+    return (
+      <>
+        <button type="button" aria-expanded={open} onClick={() => setWants(!open)} className={`${look} transition-colors hover:bg-ink/[0.07]`}>
+          {inside}
+          <ChevronRight className={`size-3.5 shrink-0 self-center transition-transform duration-200 ${open ? "rotate-90" : ""}`} />
+        </button>
+        {open && (
+          <div className="ml-3.5 border-l border-[var(--line-strong)] pl-3">
+            {s.steps && (
+              <ul>
+                {s.steps.map((x) => (
+                  <li key={x.id}>
+                    <Row s={x} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {s.chat && (
+              <Link href={`/c/${s.chat}`} className="mb-1 ml-1.5 inline-flex h-8 items-center gap-1.5 rounded-lg px-1.5 text-[13.5px] font-medium text-blue transition-colors hover:bg-ink/[0.07]">
+                <MessageSquare className="size-3.5" /> Open this chat
+              </Link>
+            )}
+          </div>
+        )}
       </>
     )
   }

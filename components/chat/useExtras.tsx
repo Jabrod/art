@@ -24,6 +24,8 @@ export function useExtras(vision: boolean | undefined, model: string | undefined
   now.current = attached
 
   const canApps = features.includes("apps")
+  /** the assistant works on the files themselves */
+  const agent = features.includes("agent")
   useEffect(() => {
     if (canApps && !useApps.getState().apps) load().catch(() => undefined)
   }, [canApps, load])
@@ -48,7 +50,7 @@ export function useExtras(vision: boolean | undefined, model: string | undefined
       await Promise.all(
         taken.map(async ({ file, id }) => {
           try {
-            let read = await readFile(file)
+            let read = await readFile(file, agent)
             if (!now.current.some((a) => a.id === id)) return
             // a scan's pages count as files, and everything together has one limit
             read = read.slice(0, FILE_LIMITS.files - (count() - 1))
@@ -64,7 +66,18 @@ export function useExtras(vision: boolean | undefined, model: string | undefined
         }),
       )
     },
-    [change, onDetach, toast],
+    [change, onDetach, toast, agent],
+  )
+
+  /** A picture that is already in the Library goes with the message as it is. */
+  const onPicture = useCallback(
+    (a: { id: string; url: string; name?: string; thumb?: string }) => {
+      if (now.current.some((x) => x.id === a.id)) return
+      if (now.current.reduce((n, x) => n + (x.files?.length ?? 1), 0) >= FILE_LIMITS.files) return toast(`A message takes ${FILE_LIMITS.files} files.`, "error")
+      const name = a.name || "Picture"
+      change((cur) => [...cur, { id: a.id, name, preview: a.thumb ?? a.url, files: [{ kind: "image", name, assetId: a.id, url: a.url }] }])
+    },
+    [change, toast],
   )
 
   /** A part picked from a page goes with the message as a short text. */
@@ -99,7 +112,7 @@ export function useExtras(vision: boolean | undefined, model: string | undefined
   /** What goes with a message now, or null when it can't go. Files stay with their message; skills and search stay on. */
   const take = (): (MessageExtras & { files?: ChatFile[] }) | null => {
     const files = attached.flatMap((a) => a.files ?? [])
-    if (vision === false && files.some((f) => f.kind === "image")) {
+    if (vision === false && !agent && files.some((f) => f.kind === "image")) {
       toast(`${model} can't look at pictures. Pick another model.`, "error")
       return null
     }
@@ -114,5 +127,5 @@ export function useExtras(vision: boolean | undefined, model: string | undefined
     for (const a of attached) if (a.preview) URL.revokeObjectURL(a.preview)
     change(() => [])
   }
-  return { extras, onPart, take, clear, restore: (list: Attachment[]) => change((cur) => (cur.length ? cur : list.map((a) => ({ ...a, preview: undefined })))), open, setOpen }
+  return { extras, onPart, onPicture, take, clear, restore: (list: Attachment[]) => change((cur) => (cur.length ? cur : list.map((a) => ({ ...a, preview: undefined })))), open, setOpen }
 }
