@@ -3,7 +3,8 @@ import { after } from "@/lib/library"
 import { costOf, DEFAULTS, modelFor, pickImage, SAME } from "@/lib/maker"
 import { cropTo, dragCrop, matrixOf, NO_LOOK, paintMatrix, ratioOf, sidesTo } from "@/lib/picture"
 import type { LibraryAsset, Models } from "@/lib/store"
-import { plain, styled, STYLES } from "@/lib/styles"
+import { DESIGNS, inTab, promptOf, TABS } from "@/lib/designs"
+import { nearestShape, placed, PLACES, plain } from "@/lib/places"
 import { family } from "@/lib/viewer"
 
 const models = {
@@ -32,9 +33,24 @@ describe("what an image is made with", () => {
     expect(modelFor(models.image, "able", (m) => Boolean(m.refs))).toBe("able")
   })
 
-  it("keeps a style out of the words shown", () => {
-    for (const s of Object.keys(STYLES)) expect(plain(styled("a red car", s))).toBe("a red car")
-    expect(styled("a red car", "")).toBe("a red car")
+  it("takes its shape from where it is going, the closest the model has", () => {
+    expect(pickImage(models, { ...DEFAULTS, place: "thumbnail", imageAspect: SAME }, 1)?.aspect).toBe("16:9")
+    expect(pickImage(models, { ...DEFAULTS, place: "reel" })?.aspect).toBe("1:1")
+    expect(nearestShape(["1:1", "3:4", "9:16"], "4:5")).toBe("3:4")
+  })
+
+  it("keeps what the model is told out of the words shown", () => {
+    for (const p of Object.values(PLACES)) expect(plain(placed("a red car", p))).toBe("a red car")
+    expect(placed("a red car")).toBe("a red car")
+  })
+
+  it("has a full prompt for every card, and cards under every tab", () => {
+    for (const t of TABS) expect(inTab(t).length).toBeGreaterThan(2)
+    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(DESIGNS.length)
+    for (const d of DESIGNS) if (d.place) expect(PLACES[d.place]).toBeDefined()
+    const clay = DESIGNS.find((d) => d.id === "clay")!
+    expect(promptOf(clay)).toMatch(/^A corgi/)
+    expect(promptOf(clay, 1)).toMatch(/^The same image, as a handmade clay/)
   })
 })
 

@@ -5,7 +5,7 @@ import { memo, useRef, useState } from "react"
 import { Check, Download, Heart, Play, RotateCcw } from "lucide-react"
 import { downloadAsset, fmtDuration, useAssetUrl } from "@/lib/media"
 import type { LibraryAsset } from "@/lib/store"
-import { plain } from "@/lib/styles"
+import { plain } from "@/lib/places"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
 
 const ACTION = "icon-btn !size-9 !bg-black/65 !text-white hover:!bg-black/85"

@@ -6,7 +6,7 @@
  * the API's model list (lib/maker.ts).
  */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowUp, Clock, Gem, Layers, Loader2, Lock, Mic, Monitor, Palette, RectangleHorizontal, Square, Undo2, Volume2, VolumeX, WandSparkles } from "lucide-react"
+import { ArrowUp, Clock, Gem, Layers, Loader2, Lock, Mic, Monitor, RectangleHorizontal, Send, Square, Undo2, Volume2, VolumeX, WandSparkles } from "lucide-react"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { KIND, STUDIO_KINDS, type StudioKind } from "@/lib/kinds"
 import { costOf, pickChat, pickImage, pickVideo, pickVoice, SAME, useMaker, videoLocked, videoModelChange } from "@/lib/maker"
@@ -14,7 +14,7 @@ import { addFiles, idsOf, useMaterials } from "@/lib/materials"
 import type { MakeRequest } from "@/lib/making"
 import { useSkills, STUDIO_SKILLS, type Skill } from "@/lib/skills"
 import { store, type ChatOptions, type Models } from "@/lib/store"
-import { styled, STYLES } from "@/lib/styles"
+import { placed, placeOf, placesFor } from "@/lib/places"
 import { complain } from "@/lib/working"
 import { AddRefs, Frames, Refs } from "@/components/studio/Materials"
 import { Typed } from "./Typed"
@@ -34,7 +34,7 @@ export function buildRequest(kind: Exclude<StudioKind, "chat">, models: Models |
     const from = p && idsOf(refs.slice(0, p.from))
     if (!p || !from) return null
     const aspect = p.aspect !== SAME ? p.aspect : shapeOf(refs[0]?.asset)
-    return { request: { kind, req: { boardId, prompt: styled(text, s.style), model: p.model.id, aspect: p.aspect === SAME ? undefined : p.aspect, count: p.count, quality: p.quality, ...(from.length && { from }) } }, model: p.model.label, aspect }
+    return { request: { kind, req: { boardId, prompt: placed(text, placeOf("image", s.place)), model: p.model.id, aspect: p.aspect === SAME ? undefined : p.aspect, count: p.count, quality: p.quality, ...(from.length && { from }) } }, model: p.model.label, aspect }
   }
   if (kind === "video") {
     const p = pickVideo(models, s, useApp.getState().me?.credits?.left)
@@ -45,6 +45,11 @@ export function buildRequest(kind: Exclude<StudioKind, "chat">, models: Models |
   }
   const p = pickVoice(models, s)
   return p ? { request: { kind, req: { boardId, text, model: p.model.id, voice: p.voice } }, model: p.model.label } : null
+}
+
+/** Where it is going, which sets its shape. */
+function PlacePick({ kind, value, onChange }: { kind: "image" | "video"; value: string; onChange: (id: string) => void }) {
+  return <Select label="For" value={placeOf(kind, value) ? value : ""} onChange={onChange} icon={<Send className="size-3.5" />} options={[{ value: "", label: "For anywhere" }, ...placesFor(kind).map(([id, p]) => ({ value: id, label: p.label }))]} />
 }
 
 const TABS = STUDIO_KINDS.map((k) => ({ value: k, label: KIND[k].label, icon: KIND[k].icon }))
@@ -260,10 +265,10 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
             {kind === "image" && image && (
               <>
                 {slot && <AddRefs />}
+                <PlacePick kind="image" value={s.place} onChange={(place) => set({ place })} />
                 <ModelPicker kind="image" models={models} value={image.model.id} onChange={(imageModel) => set({ imageModel })} />
-                <Select label="Shape" value={image.aspect} onChange={(imageAspect) => set({ imageAspect })} icon={<RectangleHorizontal className="size-3.5" />} options={[...(image.from ? [{ value: SAME, label: "Same" }] : []), ...image.model.aspects.map((v) => ({ value: v, label: v }))]} />
+                {!placeOf("image", s.place) && <Select label="Shape" value={image.aspect} onChange={(imageAspect) => set({ imageAspect })} icon={<RectangleHorizontal className="size-3.5" />} options={[...(image.from ? [{ value: SAME, label: "Same" }] : []), ...image.model.aspects.map((v) => ({ value: v, label: v }))]} />}
                 {(image.model.qualities?.length ?? 0) > 1 && <Select label="Quality" value={image.quality ?? ""} onChange={(quality) => set({ quality })} icon={<Gem className="size-3.5" />} options={image.model.qualities!.map((v) => ({ value: v.id, label: v.id }))} />}
-                <Select label="Style" value={STYLES[s.style] ? s.style : ""} onChange={(style) => set({ style })} icon={<Palette className="size-3.5" />} options={[{ value: "", label: "Any style" }, ...Object.keys(STYLES).map((v) => ({ value: v, label: v }))]} />
                 <Select label="How many" value={String(image.count)} onChange={(v) => set({ count: Number(v) })} icon={<Layers className="size-3.5" />} options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))} />
               </>
             )}
@@ -271,7 +276,8 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
               <>
                 <ModelPicker kind="video" models={models} value={video.model.id} onChange={(id) => set(videoModelChange(models, s, id, credits?.left))} />
                 <Select label="Length" value={String(video.seconds)} onChange={(v) => set({ seconds: Number(v) })} icon={<Clock className="size-3.5" />} options={video.model.durations.map((d) => ({ value: String(d), label: `${d}s` }))} />
-                {!onImage && <Select label="Shape" value={video.aspect} onChange={(videoAspect) => set({ videoAspect })} icon={<RectangleHorizontal className="size-3.5" />} options={video.model.aspects.map((v) => ({ value: v, label: v }))} />}
+                {!onImage && <PlacePick kind="video" value={s.place} onChange={(place) => set({ place })} />}
+                {!onImage && !placeOf("video", s.place) && <Select label="Shape" value={video.aspect} onChange={(videoAspect) => set({ videoAspect })} icon={<RectangleHorizontal className="size-3.5" />} options={video.model.aspects.map((v) => ({ value: v, label: v }))} />}
                 <Select label="Resolution" value={video.resolution} onChange={(resolution) => set({ resolution })} icon={<Monitor className="size-3.5" />} options={video.resolutions.map((v) => ({ value: v, label: v }))} />
                 {video.model.audio && (
                   <button type="button" className={`chip ${video.sound ? "chip-active" : ""}`} onClick={() => set({ sound: !video.sound })} aria-pressed={video.sound}>

@@ -9,7 +9,7 @@ import { assetsKey, firstAssets, useKept } from "@/lib/kept"
 import { tell } from "@/lib/library"
 import { usePresence } from "@/lib/motion"
 import { store, type LibraryAsset } from "@/lib/store"
-import { plain } from "@/lib/styles"
+import { plain } from "@/lib/places"
 import { Close } from "@/components/ui/Close"
 import { Popover } from "@/components/ui/Popover"
 

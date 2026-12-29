@@ -8,13 +8,15 @@
 import { create } from "zustand"
 import type { ChatModel, ChatOptions, Credits, Models, VideoModel } from "@/lib/store"
 import type { StudioKind } from "@/lib/kinds"
+import { nearestShape, placeOf } from "@/lib/places"
 
 export interface MakerSettings {
   imageModel: string
   imageAspect: string
   /** "" = the model's own */
   quality: string
-  style: string
+  /** where it is going, a key of PLACES; sets the shape */
+  place: string
   count: number
   videoModel: string
   videoAspect: string
@@ -29,7 +31,7 @@ export interface MakerSettings {
 }
 
 export const DEFAULTS: MakerSettings = {
-  imageModel: "", imageAspect: "1:1", quality: "", style: "", count: 1,
+  imageModel: "", imageAspect: "1:1", quality: "", place: "", count: 1,
   videoModel: "", videoAspect: "16:9", seconds: 0, resolution: "720p", sound: false,
   voiceModel: "", voice: "",
   chat: {},
@@ -48,11 +50,12 @@ export function pickImage(models: Models | null, s: MakerSettings, refs = 0) {
   const model = choose(models?.image, s.imageModel)
   if (!model) return undefined
   const from = Math.min(refs, model.refs ?? 0)
+  const place = placeOf("image", s.place)
   const qualities = model.qualities ?? []
   const quality = qualities.length ? oneOf(qualities.map((q) => q.id), s.quality, model.quality ?? "") : undefined
   return {
     model,
-    aspect: from && s.imageAspect === SAME ? SAME : oneOf(model.aspects, s.imageAspect),
+    aspect: place ? nearestShape(model.aspects, place.shape) : from && s.imageAspect === SAME ? SAME : oneOf(model.aspects, s.imageAspect),
     count: s.count,
     quality,
     from,
@@ -89,13 +92,14 @@ export function pickVideo(models: Models | null, s: MakerSettings, left?: number
   const model = choose(models?.video, s.videoModel)
   if (!model) return undefined
   const sound = s.sound && model.audio
+  const place = placeOf("video", s.place)
   // some models make sound only at some resolutions
   const resolutions = sound ? model.resolutions.filter((r) => model.audioCreditsPerSecond[r] !== undefined) : model.resolutions
   const offered = resolutions.length ? resolutions : model.resolutions
   const resolution = oneOf(offered, s.resolution, "720p")
   return {
     model,
-    aspect: oneOf(model.aspects, s.videoAspect),
+    aspect: place ? nearestShape(model.aspects, place.shape) : oneOf(model.aspects, s.videoAspect),
     seconds: videoSeconds(model, resolution, sound, s.seconds, left),
     resolutions: offered,
     resolution,

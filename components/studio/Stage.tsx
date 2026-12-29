@@ -21,10 +21,12 @@ interface Props {
   kind?: StudioKind
   /** the title sits high on it */
   low?: boolean
+  /** a picture whose colours fill the stage in place of its scene */
+  wash?: string
   className?: string
 }
 
-export const Stage = memo(function Stage({ kind, low, className = "" }: Props) {
+export const Stage = memo(function Stage({ kind, low, wash, className = "" }: Props) {
   const reduce = useReducedMotion()
   const list = kind ? SCENES[kind] : ARTWORK
   const [at, setAt] = useState({ kind, i: 0 })
@@ -78,6 +80,10 @@ export const Stage = memo(function Stage({ kind, low, className = "" }: Props) {
           {up.map((u) => (
             <Backdrop key={u.id} low={low} scene={u.scene} quick={u.quick} still={reduce} />
           ))}
+          {wash && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={wash} src={pub(wash)} alt="" className="stage-scene absolute inset-0 h-full w-full scale-125 object-cover blur-3xl brightness-[0.55] saturate-150" />
+          )}
         </div>
         {/* the page rises over the lower part, so type sits on a dark ground */}
         <div className="absolute inset-0 bg-[#04122a]/25" />

@@ -6,21 +6,25 @@
  * browser and picked up again when you come back.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { RotateCcw } from "lucide-react"
 import type { MediaKind } from "@/lib/board"
 import { useApp } from "@/lib/app-state"
 import { assetsKey, firstAssets, useKept } from "@/lib/kept"
+import { promptOf, subjectOf, type Design } from "@/lib/designs"
 import { KIND } from "@/lib/kinds"
 import { after, change, useNews } from "@/lib/library"
+import { useMaker } from "@/lib/maker"
+import { useMaterials } from "@/lib/materials"
 import { ratioOf } from "@/lib/picture"
 import { store, type LibraryAsset } from "@/lib/store"
-import { plain } from "@/lib/styles"
+import { plain } from "@/lib/places"
 import { useViewer } from "@/lib/viewer"
 import { again, complain, dismissWork, useWorking, work, type Work } from "@/lib/working"
 import { buildRequest, Composer } from "@/components/chat/Composer"
 import { Close } from "@/components/ui/Close"
 import { Empty } from "@/components/ui/KindArt"
+import { Designs } from "./Designs"
 import { Rows, share, Tile, Waiting } from "./Gallery"
 import { Stage } from "./Stage"
 
@@ -136,6 +140,31 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
     }
   }
 
+  // a card's prompt, its subject selected so typing replaces it
+  const router = useRouter()
+  const [design, setDesign] = useState<Design>()
+  const [front, setFront] = useState<string>()
+  const refs = useMaterials((s) => s.refs.length)
+  const pick = (d: Design) => {
+    if (d.tab === "Animate") return router.push(`/video?prompt=${encodeURIComponent(promptOf(d))}`)
+    const { s, set: tune } = useMaker.getState()
+    // the last card's place goes with it; one the person chose stays
+    if (d.place) tune({ place: d.place })
+    else tune({ ...(design?.place && design.place === s.place && { place: "" }), ...(d.shape && !refs && { imageAspect: d.shape }) })
+    setDesign(d)
+    setPrompt(promptOf(d, refs))
+    const end = subjectOf(d, refs).length
+    requestAnimationFrame(() => {
+      const box = inputRef.current
+      box?.focus({ preventScroll: true })
+      box?.setSelectionRange(0, end)
+    })
+  }
+  // an image added after the card was picked is the one to redraw
+  useEffect(() => {
+    if (design) setPrompt((p) => (p === promptOf(design, refs ? 0 : 1) ? promptOf(design, refs) : p))
+  }, [design, refs])
+
   const reuse = useCallback((a: LibraryAsset) => {
     setPrompt(plain(a.prompt))
     inputRef.current?.focus()
@@ -147,10 +176,16 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
 
   return (
     <div className="relative h-full overflow-y-auto overflow-x-hidden scroll-thin" data-kind={kind}>
-      <Stage kind={kind} low className="h-[min(64vh,560px)]" />
-      <div className="relative mx-auto max-w-[1500px] px-4 pb-20 pt-[clamp(72px,15vh,160px)] sm:px-8">
+      <Stage kind={kind} low wash={kind === "image" ? front : undefined} className={kind === "image" ? "h-[min(92vh,820px)]" : "h-[min(64vh,560px)]"} />
+      {kind === "image" && (
+        <div className="relative mx-auto max-w-[1500px] pb-5 pt-5">
+          <h1 className="sr-only">{KIND[kind].title}</h1>
+          <Designs picked={design && prompt.endsWith(`, ${design.look}.`) ? design.id : undefined} onPick={pick} onFront={setFront} />
+        </div>
+      )}
+      <div className={`relative mx-auto max-w-[1500px] px-4 pb-20 sm:px-8 ${kind === "image" ? "" : "pt-[clamp(72px,15vh,160px)]"}`}>
         <div className="mx-auto max-w-3xl">
-          <h1 data-snow="title" className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>
+          {kind !== "image" && <h1 data-snow="title" className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>}
           <Composer kind={kind} value={prompt} onChange={setPrompt} onSubmit={generate} busy={busy} ideas inputRef={inputRef} />
         </div>
         <div className="relative z-[2] mt-12">
