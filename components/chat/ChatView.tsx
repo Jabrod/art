@@ -22,7 +22,9 @@ import { make, retry, useMaking, type Making } from "@/lib/making"
 import { morph, usePresence, writer } from "@/lib/motion"
 import { ArtError, store, type AppRun, type ChatEvent, type ChatMessage, type LibraryAsset, type MadeFile } from "@/lib/store"
 import { BoardPicker } from "@/components/ui/BoardPicker"
-import { Lightbox, MediaCard, type CardAsset } from "@/components/studio/MediaCard"
+import { MediaCard } from "@/components/studio/MediaCard"
+import { plain } from "@/lib/styles"
+import { useViewer } from "@/lib/viewer"
 import { Stage } from "@/components/studio/Stage"
 import { AppsDialog } from "./AppsDialog"
 import type { Part } from "@/lib/pick"
@@ -708,7 +710,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   )
 
   const again = useCallback((m: Making) => chatId && retry(chatId, m), [chatId])
-  const reuse = useCallback((m: Making) => compose(m.kind, m.prompt), [compose])
+  const reuse = useCallback((m: Making) => compose(m.kind, plain(m.prompt)), [compose])
 
   const empty = !loading && !lost && messages.length === 0 && made.length === 0
   emptyRef.current = empty
@@ -722,7 +724,6 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const lastId = messages[messages.length - 1]?.id
   const prior = messages[messages.length - 2]
   const lastMine = prior?.role === "user" && (prior.saved || !prior.id.startsWith("u-")) ? prior : undefined
-  const [view, setView] = useState<CardAsset | null>(null)
 
   const picked = useMemo(() => ({ chat: model, image: pickImage(models, settings)?.model.id, video: pickVideo(models, settings)?.model.id, audio: pickVoice(models, settings)?.model.id }), [model, models, settings])
   const pickFromWall = useCallback(
@@ -748,7 +749,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       for (const f of m.files ?? []) files.set(`${f.kind} ${f.name}`, f)
       for (const s of m.steps ?? []) if (s.url && s.state === "done") pages.set(s.url, { url: s.url, title: s.text })
     }
-    const media: CardAsset[] = [...messages.flatMap((m) => m.assets ?? []), ...made.flatMap((m) => m.assets.map((a) => ({ ...a, prompt: m.prompt })))]
+    const media: (AssetRef & { prompt?: string })[] = [...messages.flatMap((m) => m.assets ?? []), ...made.flatMap((m) => m.assets.map((a) => ({ ...a, prompt: m.prompt })))]
     return { sentFiles: [...files.values()], media: media.reverse(), sources: [...pages.values()] }
   }, [messages, made])
   const openId = compact ? panel.shown : openArtifact
@@ -854,7 +855,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         if (over) setOpenArtifact(id)
         else morph(() => setOpenArtifact(id))
       }}
-      onView={setView}
+      onView={(a) => useViewer.getState().open(a, [a])}
       onSource={(url) => {
         setSheet(false)
         if (canBrowse) showBrowser(url)
@@ -949,7 +950,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
                     <div className="my-3 flex flex-wrap gap-3">
                       {m!.assets.map((a) => (
                         <div key={a.id} className="h-64 max-w-full" style={{ aspectRatio: a.width && a.height ? `${a.width} / ${a.height}` : "1 / 1" }}>
-                          <MediaCard asset={a} fill onOpen={() => setView(a)} />
+                          <MediaCard asset={a} fill onOpen={() => useViewer.getState().open(a, [a])} />
                         </div>
                       ))}
                     </div>
@@ -994,7 +995,6 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
           {composer}
         </div>
       </div>
-      <Lightbox asset={view} onClose={() => setView(null)} />
       {!compact && wantsOverview && !openArtifact && <div className="contents max-lg:hidden">{overview()}</div>}
       {!compact && drawer.shown && overview(true)}
       {panelEl}
@@ -1033,7 +1033,6 @@ function Told({ m, steps, live, children }: { m: ChatMessage; steps: LogStep[]; 
 const Recent = memo(function Recent() {
   const [all] = useKept<LibraryAsset[]>(assetsKey(), () => store.listAssets(), undefined, firstAssets())
   const assets = useMemo(() => (all ?? []).filter((x) => x.kind !== "audio").slice(0, 10), [all])
-  const [view, setView] = useState<CardAsset | null>(null)
   if (assets.length === 0) return null
   return (
     <section aria-labelledby="recent" className="fade mt-14">
@@ -1043,11 +1042,10 @@ const Recent = memo(function Recent() {
       <div className="-mx-4 mt-5 flex gap-3 overflow-x-auto px-4 pb-3 scroll-thin sm:-mx-6 sm:px-6">
         {assets.map((a) => (
           <div key={a.id} className="h-52 shrink-0" style={{ aspectRatio: a.width && a.height ? `${a.width} / ${a.height}` : "16 / 9" }}>
-            <MediaCard asset={a} fill onOpen={() => setView(a)} />
+            <MediaCard asset={a} fill onOpen={() => useViewer.getState().open(a, [a])} />
           </div>
         ))}
       </div>
-      <Lightbox asset={view} onClose={() => setView(null)} />
     </section>
   )
 })

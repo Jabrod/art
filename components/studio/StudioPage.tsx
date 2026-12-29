@@ -5,17 +5,24 @@
  * kind below, newest first. Video jobs keep running if you leave; they're remembered in this
  * browser and picked up again when you come back.
  */
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
+import { RotateCcw } from "lucide-react"
 import type { MediaKind } from "@/lib/board"
 import { useApp } from "@/lib/app-state"
 import { assetsKey, firstAssets, useKept } from "@/lib/kept"
 import { KIND } from "@/lib/kinds"
-import { ArtError, store, type LibraryAsset } from "@/lib/store"
+import { after, change, useNews } from "@/lib/library"
+import { ratioOf } from "@/lib/picture"
+import { store, type LibraryAsset } from "@/lib/store"
+import { plain } from "@/lib/styles"
+import { useViewer } from "@/lib/viewer"
+import { again, complain, dismissWork, useWorking, work, type Work } from "@/lib/working"
 import { buildRequest, Composer } from "@/components/chat/Composer"
+import { Close } from "@/components/ui/Close"
 import { Empty } from "@/components/ui/KindArt"
+import { Rows, share, Tile, Waiting } from "./Gallery"
 import { Stage } from "./Stage"
-import { Lightbox, MediaCard, type CardAsset } from "./MediaCard"
 
 const JOBS_KEY = "jabrod-art:video-jobs"
 interface PendingJob {
@@ -40,14 +47,16 @@ const writeJobs = (jobs: PendingJob[]) => {
 export function StudioPage({ kind }: { kind: MediaKind }) {
   const params = useSearchParams()
   const models = useApp((s) => s.models)
+  const managed = useApp((s) => s.models?.features?.includes("library")) ?? false
   const { toast, setCredits, loadMe } = useApp.getState()
   const [opened] = useState(() => new Date().toISOString())
   const [prompt, setPrompt] = useState(params.get("prompt") ?? "")
   const [assets, setAssets] = useKept<LibraryAsset[]>(assetsKey(kind), () => store.listAssets(kind), () => setAssets((cur) => cur ?? []), firstAssets(kind))
-  const [pending, setPending] = useState<{ id: string; aspect: string }[]>([])
+  const all = useWorking((s) => s.list)
+  const pending = useMemo(() => all.filter((w) => w.kind === kind), [all, kind])
   const [jobs, setJobs] = useState<PendingJob[]>([])
   const [busy, setBusy] = useState(false)
-  const [view, setView] = useState<CardAsset | null>(null)
+  useNews((n) => setAssets((cur) => cur && after(cur, n, (a) => a.kind === kind && !a.deletedAt)))
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   // Video jobs: resume the ones started earlier, poll every 5 s.
@@ -93,91 +102,92 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
     const built = buildRequest(kind, models, text)
     if (!text || busy || !built) return
     const { request, aspect = "1:1" } = built
-    setBusy(true)
-    const count = request.kind === "image" ? (request.req.count ?? 1) : request.kind === "audio" ? 1 : 0
-    const tempIds = Array.from({ length: count }, (_, i) => `p-${Date.now()}-${i}`)
-    setPending((p) => [...tempIds.map((id) => ({ id, aspect })), ...p])
-    const now = () => new Date().toISOString()
-    try {
-      if (request.kind === "image") {
-        const r = await store.generateImage(request.req)
-        setAssets((cur) => [...r.assets.map((a) => ({ ...a, source: "generated" as const, prompt: text, createdAt: now() })), ...(cur ?? [])])
-        setCredits(r.credits)
-      } else if (request.kind === "audio") {
-        const r = await store.generateSpeech(request.req)
-        setAssets((cur) => [{ ...r.asset, source: "generated", prompt: text, createdAt: now() }, ...(cur ?? [])])
-        setCredits(r.credits)
-      } else {
-        const r = await store.startVideo(request.req)
-        const job = { job: r.job, prompt: text, aspect, at: Date.now() }
-        setJobs((cur) => {
-          const next = [job, ...cur]
-          writeJobs(next)
-          return next
+    if (request.kind !== "video") {
+      // several can be made at once; the page is ready for the next one straight away
+      const ratio = ratioOf(aspect)
+      if (request.kind === "image") void work({ kind, prompt: request.req.prompt, ratio, count: request.req.count ?? 1, run: () => store.generateImage(request.req) })
+      else
+        void work({
+          kind,
+          prompt: text,
+          ratio: 1.7,
+          count: 1,
+          run: async () => {
+            const r = await store.generateSpeech(request.req)
+            return { assets: [r.asset], credits: r.credits }
+          },
         })
-        setCredits(r.credits)
-      }
+      return
+    }
+    setBusy(true)
+    try {
+      const r = await store.startVideo(request.req)
+      const job = { job: r.job, prompt: text, aspect, at: Date.now() }
+      setJobs((cur) => {
+        const next = [job, ...cur]
+        writeJobs(next)
+        return next
+      })
+      setCredits(r.credits)
     } catch (e) {
-      toast(e instanceof ArtError || e instanceof Error ? e.message : "That didn't work. Try again.", "error")
-      if (e instanceof ArtError && (e.code === "insufficient_credits" || e.code === "pro_required")) {
-        loadMe()
-        useApp.getState().openPlans(e.message)
-      }
+      complain(e)
     } finally {
-      setPending((p) => p.filter((x) => !tempIds.includes(x.id)))
       setBusy(false)
     }
   }
 
-  const reuse = useCallback((p: string) => {
-    setPrompt(p)
+  const reuse = useCallback((a: LibraryAsset) => {
+    setPrompt(plain(a.prompt))
     inputRef.current?.focus()
     inputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
   }, [])
-
-  const ratioOf = (a: string) => a.replace(":", " / ")
+  const open = useViewer((s) => s.open)
+  const onOpen = useCallback((a: LibraryAsset) => open(a, assets ?? []), [open, assets])
+  const onFavourite = useCallback((a: LibraryAsset) => void change([a], { favourite: !a.favourite }), [])
 
   return (
     <div className="relative h-full overflow-y-auto overflow-x-hidden scroll-thin" data-kind={kind}>
       <Stage kind={kind} low className="h-[min(64vh,560px)]" />
-      <div className="relative mx-auto max-w-6xl px-4 pb-20 pt-[clamp(96px,20vh,200px)] sm:px-6">
+      <div className="relative mx-auto max-w-[1500px] px-4 pb-20 pt-[clamp(72px,15vh,160px)] sm:px-8">
         <div className="mx-auto max-w-3xl">
           <h1 data-snow="title" className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>
           <Composer kind={kind} value={prompt} onChange={setPrompt} onSubmit={generate} busy={busy} ideas inputRef={inputRef} />
         </div>
-        {assets?.length === 0 && pending.length === 0 && jobs.length === 0 ? (
-          <div className="relative z-[2] mt-8">
+        <div className="relative z-[2] mt-12">
+          {assets?.length === 0 && pending.length === 0 && jobs.length === 0 ? (
             <Empty kind={kind} title={`No ${KIND[kind].plural} yet`} />
-          </div>
-        ) : (
-          <div className={`relative z-[2] mt-12 ${kind === "audio" ? "grid gap-3 md:grid-cols-2" : "columns-2 gap-3 md:columns-3 [&>*]:mb-3 [&>*]:break-inside-avoid"}`}>
-            {jobs.map((j) => (
-              <div key={j.job} role="status" className="generating flex flex-col justify-end rounded-2xl p-3" style={{ aspectRatio: ratioOf(j.aspect) }}>
-                <p className="line-clamp-3 text-[13px] font-medium leading-5 text-ink">{j.prompt}</p>
-              </div>
-            ))}
-            {pending.map((p) => (
-              <div key={p.id} role="status" className="generating rounded-2xl" style={kind === "audio" ? { height: 120 } : { aspectRatio: ratioOf(p.aspect) }} aria-label="Making it" />
-            ))}
-            {assets?.map((a) => <MediaCard key={a.id} asset={a} onOpen={() => setView(a)} onReuse={reuse} develop={a.createdAt > opened} />)}
-          </div>
-        )}
-        {assets === null && (
-          <Waiting />
-        )}
+          ) : (
+            <Rows>
+              {jobs.map((j) => (
+                <Making key={j.job} prompt={j.prompt} ratio={ratioOf(j.aspect)} />
+              ))}
+              {pending.map((w) => (w.error ? <Failed key={w.id} work={w} /> : Array.from({ length: w.count }, (_, i) => <Making key={`${w.id}-${i}`} prompt={plain(w.prompt)} ratio={w.ratio} />)))}
+              {assets?.map((a) => <Tile key={a.id} asset={a} onOpen={onOpen} onReuse={reuse} onFavourite={managed ? onFavourite : undefined} develop={a.createdAt > opened} />)}
+            </Rows>
+          )}
+          {assets === null && <Waiting />}
+        </div>
       </div>
-      <Lightbox asset={view} onClose={() => setView(null)} />
     </div>
   )
 }
 
-/** Frames in the shape of what's coming, while a list loads for the first time. */
-export function Waiting() {
+function Making({ prompt, ratio }: { prompt: string; ratio: number }) {
   return (
-    <div className="relative z-[2] mt-8 columns-2 gap-3 md:columns-3 [&>*]:mb-3" role="status" aria-label="Loading">
-      {["1/1", "3/4", "16/9", "4/3", "1/1", "16/9"].map((r, i) => (
-        <div key={i} className="skeleton rounded-2xl" style={{ aspectRatio: r }} />
-      ))}
+    <div role="status" aria-label="Making it" className="generating pop flex flex-col justify-end rounded-2xl p-3" style={share(ratio)}>
+      <p className="line-clamp-3 text-[13px] font-medium leading-5 text-ink">{prompt}</p>
+    </div>
+  )
+}
+
+function Failed({ work: w }: { work: Work }) {
+  return (
+    <div role="alert" className="relative flex flex-col justify-end gap-2 overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-paper-2 p-3" style={share(Math.max(1.2, w.ratio))}>
+      <Close small label="Dismiss" className="!absolute right-2 top-2" onClick={() => dismissWork(w.id)} />
+      <p className="line-clamp-4 pr-8 text-[13px] leading-5 text-ink/90">{w.error}</p>
+      <button type="button" className="btn-ghost w-fit" onClick={() => void again(w)}>
+        <RotateCcw className="size-3.5" /> Try again
+      </button>
     </div>
   )
 }

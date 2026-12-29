@@ -1,14 +1,12 @@
 "use client"
 
-import { memo, useEffect, useState } from "react"
-import { Download, RotateCcw, Scissors } from "lucide-react"
+import { memo, useState } from "react"
+import { Download, Maximize2, RotateCcw, Scissors } from "lucide-react"
 import { editorHref } from "@/lib/editor"
 import type { AssetRef } from "@/lib/board"
-import { usePresence } from "@/lib/motion"
 import { downloadAsset, useAssetUrl } from "@/lib/media"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
 import { BoardPicker } from "@/components/ui/BoardPicker"
-import { Close } from "@/components/ui/Close"
 
 export interface CardAsset extends AssetRef {
   prompt?: string
@@ -62,33 +60,12 @@ export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, bare,
         ) : (
           <video src={url} controls preload="metadata" playsInline aria-label={asset.prompt ?? asset.name} className={`absolute inset-0 h-full w-full bg-black object-contain ${develop ? "develop" : ""}`} />
         ))}
+      {bare && asset.kind === "video" && onOpen && (
+        <button type="button" className={`${ACTION} !absolute right-2 top-2`} title="Open" aria-label="Open" onClick={onOpen}>
+          <Maximize2 className="size-4" />
+        </button>
+      )}
       {!bare && <figcaption className="absolute right-2 top-2 flex gap-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">{actions}</figcaption>}
     </figure>
   )
 })
-
-export function Lightbox({ asset, onClose }: { asset: CardAsset | null; onClose: () => void }) {
-  const { shown, leaving } = usePresence(asset)
-  const url = useAssetUrl(shown ?? undefined)
-  useEffect(() => {
-    if (!asset) return
-    const back = document.activeElement as HTMLElement | null
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose()
-    document.addEventListener("keydown", esc)
-    return () => {
-      document.removeEventListener("keydown", esc)
-      back?.focus()
-    }
-  }, [asset, onClose])
-  if (!shown) return null
-  return (
-    <div data-leaving={leaving} className="fade fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 bg-black/90 p-4 sm:p-8" onClick={onClose} role="dialog" aria-modal="true" aria-label="Image">
-      <Close autoFocus className="!fixed right-4 top-4" onClick={onClose} />
-      {url && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt={shown.prompt ?? ""} className="sheet min-h-0 max-w-full rounded-2xl object-contain" />
-      )}
-      {shown.prompt && <p className="max-w-2xl shrink-0 text-center text-[14px] leading-6 text-white/90">{shown.prompt}</p>}
-    </div>
-  )
-}

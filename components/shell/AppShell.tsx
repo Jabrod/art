@@ -12,6 +12,7 @@ import { pollMaking } from "@/lib/making"
 import { loadSettings } from "@/lib/settings"
 import { store } from "@/lib/store"
 import { Stage } from "@/components/studio/Stage"
+import { Viewer } from "@/components/studio/Viewer"
 import { Logo, Painted } from "@/components/ui/Logo"
 import { InstallButton } from "./InstallButton"
 import { PlansDialog } from "./PlansDialog"
@@ -88,6 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
       </header>
       <main className="vt-page relative min-h-0 min-w-0 flex-1">{children}</main>
+      <Viewer />
       <PlansDialog />
       <SettingsDialog />
       <Toasts />

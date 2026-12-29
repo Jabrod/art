@@ -1,19 +1,21 @@
 "use client"
 
 /** One request for media in a chat, and what came back: big, with where it can go next. */
-import { memo, useState } from "react"
+import { memo } from "react"
 import { Download, Loader2, RotateCcw, Scissors } from "lucide-react"
 import type { AssetRef } from "@/lib/board"
 import { editorHref } from "@/lib/editor"
 import { KIND } from "@/lib/kinds"
 import { downloadAsset } from "@/lib/media"
 import type { Making } from "@/lib/making"
+import { plain } from "@/lib/styles"
+import { useViewer } from "@/lib/viewer"
 import { BoardPicker } from "@/components/ui/BoardPicker"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
-import { Lightbox, MediaCard, type CardAsset } from "@/components/studio/MediaCard"
+import { MediaCard } from "@/components/studio/MediaCard"
 
 export const MediaTurn = memo(function MediaTurn({ making: m, fresh, onRetry, onReuse, onAdd }: { making: Making; /** just asked for, so it arrives rather than being there */ fresh?: boolean; onRetry: (m: Making) => void; onReuse: (m: Making) => void; onAdd?: (assets: AssetRef[], prompt: string) => void }) {
-  const [view, setView] = useState<CardAsset | null>(null)
+  const open = useViewer((s) => s.open)
   const Icon = KIND[m.kind].icon
   const ratio = (m.aspect ?? (m.kind === "video" ? "16:9" : "1:1")).split(":").map(Number)
   const tall = ratio[1] > ratio[0]
@@ -24,7 +26,7 @@ export const MediaTurn = memo(function MediaTurn({ making: m, fresh, onRetry, on
       <div className="mb-4 flex justify-end">
         <div className="flex max-w-[85%] items-start gap-2 whitespace-pre-wrap rounded-3xl rounded-br-lg bg-paper-3 px-4 py-2.5 text-[15px] leading-6 text-ink">
           <Icon className="mt-1 size-4 shrink-0 text-(--kind)" aria-hidden />
-          <span className="min-w-0 break-words">{m.prompt}</span>
+          <span className="min-w-0 break-words">{plain(m.prompt)}</span>
         </div>
       </div>
       {m.status === "error" ? (
@@ -43,7 +45,7 @@ export const MediaTurn = memo(function MediaTurn({ making: m, fresh, onRetry, on
                     <Loader2 className="size-5 animate-spin text-ink/80" />
                   </div>
                 ))
-              : m.assets.map((a) => (m.kind === "audio" ? <VoiceClip key={a.id} asset={a} label={m.prompt} /> : <MediaCard key={a.id} asset={a} bare develop={fresh} onOpen={() => setView({ ...a, prompt: m.prompt })} />))}
+              : m.assets.map((a) => (m.kind === "audio" ? <VoiceClip key={a.id} asset={a} label={m.prompt} /> : <MediaCard key={a.id} asset={a} bare develop={fresh} onOpen={() => open({ ...a, source: "generated", prompt: m.prompt }, m.assets.map((x) => ({ ...x, source: "generated" as const, prompt: m.prompt })))} />))}
           </div>
           {m.status === "done" && (
             <div className={`mt-2.5 flex flex-wrap items-center gap-1.5 ${fresh ? "rise" : ""}`}>
@@ -70,7 +72,6 @@ export const MediaTurn = memo(function MediaTurn({ making: m, fresh, onRetry, on
           )}
         </>
       )}
-      <Lightbox asset={view} onClose={() => setView(null)} />
     </div>
   )
 })

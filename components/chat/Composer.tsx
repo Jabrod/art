@@ -6,29 +6,42 @@
  * the API's model list (lib/maker.ts).
  */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowUp, Clock, Layers, Loader2, Lock, Mic, Monitor, RectangleHorizontal, Square, Volume2, VolumeX } from "lucide-react"
+import { ArrowUp, Clock, Gem, Layers, Loader2, Lock, Mic, Monitor, Palette, RectangleHorizontal, Square, Undo2, Volume2, VolumeX, WandSparkles } from "lucide-react"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { KIND, STUDIO_KINDS, type StudioKind } from "@/lib/kinds"
-import { costOf, pickChat, pickImage, pickVideo, pickVoice, useMaker, videoLocked, videoModelChange } from "@/lib/maker"
+import { costOf, pickChat, pickImage, pickVideo, pickVoice, SAME, useMaker, videoLocked, videoModelChange } from "@/lib/maker"
+import { addFiles, idsOf, useMaterials } from "@/lib/materials"
 import type { MakeRequest } from "@/lib/making"
 import { useSkills, STUDIO_SKILLS, type Skill } from "@/lib/skills"
-import type { ChatOptions, Models } from "@/lib/store"
+import { store, type ChatOptions, type Models } from "@/lib/store"
+import { styled, STYLES } from "@/lib/styles"
+import { complain } from "@/lib/working"
+import { AddRefs, Frames, Refs } from "@/components/studio/Materials"
 import { Typed } from "./Typed"
 import { OnMessage, PlusMenu, SkillSuggest, type Extras } from "./Attach"
 import { ModelPicker } from "@/components/ui/ModelPicker"
 import { Segmented } from "@/components/ui/Segmented"
 import { Select } from "@/components/ui/Select"
 
-/** The request the composer's current settings make, with the model's name for showing. */
+const shapeOf = (a?: { width?: number; height?: number }) => (a?.width && a.height ? `${a.width}:${a.height}` : "1:1")
+
+/** The request the composer's current settings make, with the model's name for showing. Null while an image is still uploading. */
 export function buildRequest(kind: Exclude<StudioKind, "chat">, models: Models | null, text: string, boardId?: string | null): { request: MakeRequest; model: string; aspect?: string } | null {
   const s = useMaker.getState().s
   if (kind === "image") {
-    const p = pickImage(models, s)
-    return p ? { request: { kind, req: { boardId, prompt: text, model: p.model.id, aspect: p.aspect, count: p.count } }, model: p.model.label, aspect: p.aspect } : null
+    const { refs } = useMaterials.getState()
+    const p = pickImage(models, s, refs.length)
+    const from = p && idsOf(refs.slice(0, p.from))
+    if (!p || !from) return null
+    const aspect = p.aspect !== SAME ? p.aspect : shapeOf(refs[0]?.asset)
+    return { request: { kind, req: { boardId, prompt: styled(text, s.style), model: p.model.id, aspect: p.aspect === SAME ? undefined : p.aspect, count: p.count, quality: p.quality, ...(from.length && { from }) } }, model: p.model.label, aspect }
   }
   if (kind === "video") {
     const p = pickVideo(models, s, useApp.getState().me?.credits?.left)
-    return p ? { request: { kind, req: { boardId, prompt: text, model: p.model.id, seconds: p.seconds, aspect: p.aspect, resolution: p.resolution, audio: p.sound } }, model: p.model.label, aspect: p.aspect } : null
+    const { start, end } = useMaterials.getState()
+    const frames = p && idsOf([...start, ...(start.length ? end : [])].slice(0, p.model.frames ?? 0))
+    if (!p || !frames) return null
+    return { request: { kind, req: { boardId, prompt: text, model: p.model.id, seconds: p.seconds, aspect: frames[0] ? undefined : p.aspect, resolution: p.resolution, audio: p.sound, ...(frames[0] && { start: frames[0] }), ...(frames[1] && { end: frames[1] }) } }, model: p.model.label, aspect: frames[0] ? shapeOf(start[0].asset) : p.aspect }
   }
   const p = pickVoice(models, s)
   return p ? { request: { kind, req: { boardId, text, model: p.model.id, voice: p.voice } }, model: p.model.label } : null
@@ -62,20 +75,23 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
   const credits = useApp((s) => s.me?.credits)
   const openPlans = useApp((s) => s.openPlans)
   const { s, set } = useMaker()
-  const image = pickImage(models, s)
+  const refs = useMaterials((m) => m.refs)
+  const startsOn = useMaterials((m) => m.start.length > 0)
+  const waiting = useMaterials((m) => (kind === "image" ? m.refs : kind === "video" ? [...m.start, ...m.end] : []).some((p) => !p.asset))
+  const image = pickImage(models, s, refs.length)
   const video = pickVideo(models, s, credits?.left)
   const voice = pickVoice(models, s)
   const chat = models?.chat.find((m) => m.id === chatModel)
   const options = pickChat(chat, s)
   const setOption = (change: ChatOptions) => chat && set({ chat: { ...s.chat, [chat.id]: { ...s.chat[chat.id], ...change } } })
   const locked = kind === "video" && videoLocked(credits)
-  const cost = costOf(kind, models, s, value.trim(), credits?.left)
+  const cost = costOf(kind, models, s, value.trim(), credits?.left, refs.length)
   const ready = kind === "chat" ? Boolean(chat) : kind === "image" ? Boolean(image) : kind === "video" ? Boolean(video) : Boolean(voice)
   const max = kind === "video" ? 2000 : kind === "chat" ? 40_000 : 4000
 
   const more = kind === "chat" ? extras : undefined
   const reading = more?.attached.some((a) => !a.files) || more?.skills.some((k) => !k.text)
-  const filled = Boolean(value.trim() || more?.attached.length) && !reading
+  const filled = Boolean(value.trim() || more?.attached.length) && !reading && !waiting
 
   // "/" at the start picks a skill
   const slash = more?.features.includes("skills") ? /^\/([^\s/]*)$/.exec(value)?.[1].toLowerCase() : undefined
@@ -106,6 +122,30 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
     })
   }
 
+  const onImage = startsOn && Boolean(video?.model.frames)
+  // images go in by the button, a paste or a drop
+  const slot = kind === "image" && models?.image.some((m) => m.refs) ? "refs" : kind === "video" && models?.video.some((m) => m.frames) ? "start" : null
+  const [over, setOver] = useState(false)
+
+  const [improving, setImproving] = useState(false)
+  const [first, setFirst] = useState<{ from: string; to: string } | null>(null)
+  const improved = first?.to === value ? first : null
+  const improve = async () => {
+    if (kind !== "image" && kind !== "video") return
+    if (improved) return onChange(improved.from)
+    setImproving(true)
+    try {
+      const r = await store.improvePrompt(value.trim(), kind)
+      setFirst({ from: value, to: r.prompt })
+      onChange(r.prompt)
+      useApp.getState().setCredits(r.credits)
+    } catch (e) {
+      complain(e)
+    } finally {
+      setImproving(false)
+    }
+  }
+
   // grow with the text, where the browser can't do it by itself (field-sizing)
   useEffect(() => {
     const t = inputRef.current
@@ -127,7 +167,24 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
           }}
         />
       )}
-      <div data-snow="ledge" className={`composer rounded-[28px] bg-black ${compact ? "p-2" : "p-2.5"}`}>
+      <div
+        data-snow="ledge"
+        className={`composer rounded-[28px] bg-black ${compact ? "p-2" : "p-2.5"} ${over ? "outline-2 outline-dashed outline-blue" : ""}`}
+        onDragOver={(e) => {
+          if (!slot || !e.dataTransfer.types.includes("Files")) return
+          e.preventDefault()
+          e.stopPropagation()
+          setOver(true)
+        }}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
+        onDrop={(e) => {
+          setOver(false)
+          if (!slot || !e.dataTransfer.files.length) return
+          e.preventDefault()
+          e.stopPropagation()
+          void addFiles(slot, [...e.dataTransfer.files])
+        }}
+      >
         {onKind && (
           <Segmented
             label="Make"
@@ -143,6 +200,8 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
           />
         )}
         {more && <OnMessage {...more} />}
+        {kind === "image" && slot && image && <Refs takes={image.from} model={image.model.label} />}
+        {kind === "video" && slot && video && <Frames takes={video.model.frames ?? 0} model={video.model.label} />}
         <div className="relative">
         <textarea
           ref={inputRef}
@@ -150,6 +209,10 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
           onChange={(e) => onChange(e.target.value)}
           onPaste={(e) => {
             const files = [...e.clipboardData.files]
+            if (slot && files.length && !e.clipboardData.types.includes("text/plain")) {
+              e.preventDefault()
+              return void addFiles(slot, files)
+            }
             // copied cells and slides bring a picture of themselves along with their text
             if (!files.length || !extras?.features.includes("files") || e.clipboardData.types.includes("text/plain")) return
             e.preventDefault()
@@ -196,8 +259,11 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
             {kind === "chat" && chat && <ModelPicker kind="chat" models={models} value={chat.id} onChange={(id) => onChatModel?.(id)} chat={chat} options={options} onOptions={setOption} />}
             {kind === "image" && image && (
               <>
+                {slot && <AddRefs />}
                 <ModelPicker kind="image" models={models} value={image.model.id} onChange={(imageModel) => set({ imageModel })} />
-                <Select label="Shape" value={image.aspect} onChange={(imageAspect) => set({ imageAspect })} icon={<RectangleHorizontal className="size-3.5" />} options={image.model.aspects.map((v) => ({ value: v, label: v }))} />
+                <Select label="Shape" value={image.aspect} onChange={(imageAspect) => set({ imageAspect })} icon={<RectangleHorizontal className="size-3.5" />} options={[...(image.from ? [{ value: SAME, label: "Same" }] : []), ...image.model.aspects.map((v) => ({ value: v, label: v }))]} />
+                {(image.model.qualities?.length ?? 0) > 1 && <Select label="Quality" value={image.quality ?? ""} onChange={(quality) => set({ quality })} icon={<Gem className="size-3.5" />} options={image.model.qualities!.map((v) => ({ value: v.id, label: v.id }))} />}
+                <Select label="Style" value={STYLES[s.style] ? s.style : ""} onChange={(style) => set({ style })} icon={<Palette className="size-3.5" />} options={[{ value: "", label: "Any style" }, ...Object.keys(STYLES).map((v) => ({ value: v, label: v }))]} />
                 <Select label="How many" value={String(image.count)} onChange={(v) => set({ count: Number(v) })} icon={<Layers className="size-3.5" />} options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))} />
               </>
             )}
@@ -205,7 +271,7 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
               <>
                 <ModelPicker kind="video" models={models} value={video.model.id} onChange={(id) => set(videoModelChange(models, s, id, credits?.left))} />
                 <Select label="Length" value={String(video.seconds)} onChange={(v) => set({ seconds: Number(v) })} icon={<Clock className="size-3.5" />} options={video.model.durations.map((d) => ({ value: String(d), label: `${d}s` }))} />
-                <Select label="Shape" value={video.aspect} onChange={(videoAspect) => set({ videoAspect })} icon={<RectangleHorizontal className="size-3.5" />} options={video.model.aspects.map((v) => ({ value: v, label: v }))} />
+                {!onImage && <Select label="Shape" value={video.aspect} onChange={(videoAspect) => set({ videoAspect })} icon={<RectangleHorizontal className="size-3.5" />} options={video.model.aspects.map((v) => ({ value: v, label: v }))} />}
                 <Select label="Resolution" value={video.resolution} onChange={(resolution) => set({ resolution })} icon={<Monitor className="size-3.5" />} options={video.resolutions.map((v) => ({ value: v, label: v }))} />
                 {video.model.audio && (
                   <button type="button" className={`chip ${video.sound ? "chip-active" : ""}`} onClick={() => set({ sound: !video.sound })} aria-pressed={video.sound}>
@@ -213,6 +279,11 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
                   </button>
                 )}
               </>
+            )}
+            {(kind === "image" || kind === "video") && models?.tools && value.trim().length > 2 && (
+              <button type="button" className="chip pop" onClick={improve} disabled={improving} title={improved ? "Back to your words" : "Write this out as a fuller prompt"}>
+                {improving ? <Loader2 className="size-3.5 animate-spin" /> : improved ? <Undo2 className="size-3.5" /> : <WandSparkles className="size-3.5" />} {improved ? "Undo" : "Improve"}
+              </button>
             )}
             {kind === "audio" && voice && (
               <>
