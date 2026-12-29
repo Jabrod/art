@@ -116,7 +116,7 @@ export function PicturePane({ asset, trail, onShow, onMade }: Props) {
                   decoding="async"
                   onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
                   style={asset.tool === "cutout" ? { background: "repeating-conic-gradient(#2a2a31 0 25%, #1d1d23 0 50%) 0 0 / 24px 24px" } : asset.thumb ? { backgroundImage: `url("${asset.thumb}")` } : undefined}
-                  className="h-full w-full rounded-[inherit] bg-cover"
+                  className="h-full w-full rounded-[inherit] bg-paper-3 bg-cover"
                 />
                 {comparing && comparable && <Compare before={comparable.url} />}
                 {busy && (

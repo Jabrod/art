@@ -60,6 +60,6 @@ export const Words = ({ value, onChange, placeholder, rows = 3, auto, onEnter }:
     maxLength={2000}
     placeholder={placeholder}
     aria-label={placeholder}
-    className="field block w-full resize-none py-2.5 text-[15px] leading-6 scroll-thin max-sm:text-[16px]"
+    className="field block max-h-40 w-full resize-none field-sizing-content py-2.5 text-[15px] leading-6 scroll-thin max-sm:text-[16px]"
   />
 )
