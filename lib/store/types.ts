@@ -251,7 +251,7 @@ export interface Models {
   video: VideoModel[]
   voice: VoiceModel[]
   /** credits for each edit. Absent = this server has none. */
-  tools?: Record<EditTool, number>
+  tools?: Record<Exclude<EditTool, "mark">, number> & { mark?: number }
 }
 
 export type EditTool = "fill" | "erase" | "cutout" | "expand" | "upscale" | "mark"
@@ -263,6 +263,8 @@ export interface EditRequest {
   mask?: string
   /** how much to add on each side, as a part of the width or height */
   sides?: { top: number; right: number; bottom: number; left: number }
+  /** the exact size it comes out at */
+  size?: { width: number; height: number }
 }
 
 export interface ImageRequest {

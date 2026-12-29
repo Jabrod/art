@@ -15,6 +15,7 @@ import { BrowserPane } from "./BrowserPane"
 import { More, PickButton, PILL, Tabs, TOOLBAR, TOP, type PanelTab } from "./PanelBar"
 import { FileView, SaveFile } from "./Files"
 import { AppView } from "./RunningApp"
+import { PicturePane } from "./PicturePane"
 import { TerminalView, type LogStep } from "./Steps"
 import { DocView, PagesBar, useWidth } from "./Pages"
 import { SlidesView, TableView } from "./Papers"
@@ -49,6 +50,8 @@ interface Props {
   made?: MadeFile
   /** the app of the assistant's computer on show */
   app?: React.ComponentProps<typeof AppView>
+  /** the picture on show */
+  picture?: React.ComponentProps<typeof PicturePane>
   /** the commands of this chat, when they are what is on show */
   terminal?: LogStep[]
   /** a link to the web inside a page */
@@ -66,7 +69,7 @@ const VIEWS = [
   { value: "code" as const, label: "Code" },
 ]
 
-export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onCloseTab, onNew, toggles, edits, onEdit, onFix, onRun, onPart, browser, made, app, terminal, onWeb, overlay, leaving }: Props) {
+export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onCloseTab, onNew, toggles, edits, onEdit, onFix, onRun, onPart, browser, made, app, picture, terminal, onWeb, overlay, leaving }: Props) {
   const a = artifacts.find((x) => x.id === openId || (x.files && openId.startsWith(`${x.id}/`))) ?? artifacts[artifacts.length - 1]
   const [tab, setTab] = useState<"preview" | "code">("preview")
   const [full, setFull] = useState(false)
@@ -109,7 +112,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onClos
   const top = (
     <div className={TOP}>
       {!full && !overlay && <Resizer name="panel" label="Panel width" side="left" min={320} onShut={onClose} className="max-lg:hidden" />}
-      <Tabs tabs={tabs} at={page || made || app || terminal ? openId : (a?.id ?? "")} onOpen={onOpen} onCloseTab={onCloseTab} onNew={onNew} />
+      <Tabs tabs={tabs} at={page || made || app || picture || terminal ? openId : (a?.id ?? "")} onOpen={onOpen} onCloseTab={onCloseTab} onNew={onNew} />
       {!overlay && (
         <button className="icon-btn shrink-0 max-lg:hidden" onClick={() => morph(() => setFull((f) => !f))} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}>
           {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
@@ -125,6 +128,13 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onClos
       <section aria-label="Browser" data-leaving={leaving} className={look}>
         {top}
         <BrowserPane key={page.id} tab={page} onPart={onPart} onNew={(url) => onWeb?.(url)} />
+      </section>
+    )
+  if (picture)
+    return (
+      <section aria-label="Picture" data-leaving={leaving} className={look}>
+        {top}
+        <PicturePane key={picture.asset.id} {...picture} />
       </section>
     )
   if (terminal)

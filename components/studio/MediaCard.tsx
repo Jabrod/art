@@ -1,7 +1,7 @@
 "use client"
 
 import { memo, useState } from "react"
-import { Download, Maximize2, RotateCcw, Scissors } from "lucide-react"
+import { Download, Maximize2, Pencil, RotateCcw, Scissors } from "lucide-react"
 import { editorHref } from "@/lib/editor"
 import type { AssetRef } from "@/lib/board"
 import { downloadAsset, useAssetUrl } from "@/lib/media"
@@ -16,7 +16,7 @@ export interface CardAsset extends AssetRef {
 const ACTION = "icon-btn !bg-black/65 !text-white hover:!bg-black/85"
 
 /** One result in a studio, a chat or the Library: the media, and its actions (on hover or focus; always on touch screens). */
-export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, bare, develop, fill }: { asset: CardAsset; onOpen?: () => void; onReuse?: (prompt: string) => void; /** the media alone; its actions are elsewhere */ bare?: boolean; /** arrives like a print developing */ develop?: boolean; /** takes its parent's size */ fill?: boolean }) {
+export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, onEdit, bare, develop, fill }: { asset: CardAsset; onOpen?: () => void; onReuse?: (prompt: string) => void; /** opens a picture to change it */ onEdit?: () => void; /** the media alone; its actions are elsewhere */ bare?: boolean; /** arrives like a print developing */ develop?: boolean; /** takes its parent's size */ fill?: boolean }) {
   const url = useAssetUrl(asset)
   const [loaded, setLoaded] = useState(false)
   /** a clip's own shape, when it wasn't kept with it */
@@ -66,6 +66,11 @@ export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, bare,
       {bare && asset.kind === "video" && onOpen && (
         <button type="button" className={`${ACTION} !absolute right-2 top-2`} title="Open" aria-label="Open" onClick={onOpen}>
           <Maximize2 className="size-4" />
+        </button>
+      )}
+      {onEdit && asset.kind === "image" && (
+        <button type="button" onClick={onEdit} className="absolute bottom-2.5 left-2.5 flex h-9 items-center gap-1.5 rounded-full bg-black/70 px-3.5 text-[13.5px] font-medium text-white transition-colors hover:bg-black/90">
+          <Pencil className="size-3.5" /> Edit
         </button>
       )}
       {!bare && <figcaption className="absolute right-2 top-2 flex gap-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">{actions}</figcaption>}

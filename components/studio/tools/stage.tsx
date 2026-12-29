@@ -46,8 +46,9 @@ export function Go({ children, cost, ...rest }: { cost?: number } & React.Compon
   )
 }
 
-export const Words = ({ value, onChange, placeholder, rows = 3, onEnter }: { value: string; onChange: (v: string) => void; placeholder: string; rows?: number; onEnter?: () => void }) => (
+export const Words = ({ value, onChange, placeholder, rows = 3, auto, onEnter }: { value: string; onChange: (v: string) => void; placeholder: string; rows?: number; /** takes the typing as soon as it is there */ auto?: boolean; onEnter?: () => void }) => (
   <textarea
+    autoFocus={auto}
     value={value}
     onChange={(e) => onChange(e.target.value)}
     onKeyDown={(e) => {

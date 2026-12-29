@@ -3,7 +3,7 @@
 /** A file, full screen, with everything that can be done to it. An edit makes a new file; the old one stays. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowUp, Brush, ChevronLeft, ChevronRight, Clapperboard, Columns2, Copy, Download, Expand as ExpandIcon, Film, Folder, Heart, ImageIcon, Images, Link2, Loader2, Palette, Scissors, SlidersHorizontal, Sparkles, SquareDashedMousePointer, Trash2 } from "lucide-react"
+import { ArrowUp, Brush, Eraser, MessageCircle, Pencil, Scaling, ChevronLeft, ChevronRight, Clapperboard, Columns2, Copy, Download, Expand as ExpandIcon, Film, Folder, Heart, ImageIcon, Images, Link2, Loader2, Palette, Scissors, SlidersHorizontal, Sparkles, SquareDashedMousePointer, Trash2 } from "lucide-react"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { editorHref } from "@/lib/editor"
 import { change, uploadAll } from "@/lib/library"
@@ -22,14 +22,10 @@ import { Close } from "@/components/ui/Close"
 import { ModelPicker } from "@/components/ui/ModelPicker"
 import { Player } from "@/components/ui/Player"
 import { FolderMenu } from "./FolderMenu"
-import { Adjust } from "./tools/Adjust"
 import { Compare } from "./tools/Compare"
-import { Expand } from "./tools/Expand"
-import { Paint } from "./tools/Paint"
 import { useFit, Words } from "./tools/stage"
+import { NAMES, own, saidOf, ToolPanel, type Tool } from "./tools/Tools"
 
-type Tool = "paint" | "expand" | "adjust"
-const NAMES: Record<Tool, string> = { paint: "Change a part", expand: "Expand", adjust: "Adjust" }
 const PANEL = "row flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] text-ink/90 transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-45"
 
 export function Viewer() {
@@ -140,7 +136,7 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
     if (!seen[0]) toast("Your edit is ready.", "ok")
   }
   const edit = (req: Omit<EditRequest, "image">) =>
-    start(req.prompt || text, async () => {
+    start(saidOf(req), async () => {
       const r = await store.editImage({ ...req, image: asset.id })
       return { assets: [r.asset], credits: r.credits }
     })
@@ -201,7 +197,6 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
     }))
   }
 
-  const own = tool === "expand" || tool === "adjust"
   return (
     <>
       <div className="relative flex min-h-[38dvh] min-w-0 flex-1 flex-col">
@@ -227,7 +222,7 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
         </div>
         <div className="relative mx-3 mb-3 min-h-0 flex-1 sm:mx-14">
           <div ref={setArea} className="absolute inset-0 grid place-items-center">
-            {!own && url && (
+            {!own(tool) && url && (
               <div ref={setFrame} className="sheet relative rounded-xl" style={{ width: box.w * scale, height: box.h * scale }}>
                 {picture ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -278,18 +273,20 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
       </div>
 
       <aside key={tool ?? "menu"} className="flex max-h-[56dvh] w-full shrink-0 flex-col overflow-y-auto border-[var(--line)] bg-paper-2 p-4 pb-[max(16px,env(safe-area-inset-bottom))] scroll-thin max-md:rounded-t-3xl max-md:border-t md:max-h-none md:w-[340px] md:border-l">
-        {tool === "paint" && frame && prices && <Paint stage={frame} ratio={ratio} prices={prices} onGo={edit} />}
-        {tool === "expand" && area && url && prices && <Expand area={area} url={url} width={size.w || 1} height={size.h || 1} price={prices.expand} onGo={edit} />}
-        {tool === "adjust" && area && url && (
-          <Adjust
-            area={area}
+        {tool && url && (
+          <ToolPanel
+            tool={tool}
             asset={asset}
             url={url}
-            onSave={async (file) => {
-              const [made] = await uploadAll([file])
-              if (!made) return
+            width={size.w || 1}
+            height={size.h || 1}
+            frame={frame}
+            area={area}
+            prices={prices}
+            onGo={edit}
+            onKept={(made) => {
               setTool(null)
-              useViewer.getState().grew(asset.id, { ...made, from: asset.id })
+              useViewer.getState().grew(asset.id, made)
             }}
           />
         )}
@@ -321,12 +318,20 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
             <div className="-mx-1 mt-4 border-t border-[var(--line)] pt-3">
               {picture && prices && (
                 <>
-                  <Row icon={Brush} label="Change a part" cost={prices.fill} disabled={busy} onClick={() => setTool("paint")} />
+                  {prices.mark !== undefined && (
+                    <>
+                      <Row icon={Pencil} label="Mark up" cost={prices.mark} disabled={busy} onClick={() => setTool("mark")} />
+                      <Row icon={MessageCircle} label="Comment" cost={prices.mark} disabled={busy} onClick={() => setTool("comment")} />
+                    </>
+                  )}
+                  <Row icon={Brush} label="Replace a part" cost={prices.fill} disabled={busy} onClick={() => setTool("paint")} />
+                  <Row icon={Eraser} label="Erase" cost={prices.erase} disabled={busy} onClick={() => setTool("erase")} />
                   <Row icon={ExpandIcon} label="Expand" cost={prices.expand} disabled={busy} onClick={() => setTool("expand")} />
-                  <Row icon={SquareDashedMousePointer} label="Cut out" cost={prices.cutout} disabled={busy} onClick={() => edit({ tool: "cutout" })} />
+                  <Row icon={SquareDashedMousePointer} label="Remove background" cost={prices.cutout} disabled={busy} onClick={() => edit({ tool: "cutout" })} />
                   {Math.max(size.w, size.h) < 4096 && <Row icon={Sparkles} label="Enlarge to 4K" cost={prices.upscale} disabled={busy} onClick={() => edit({ tool: "upscale" })} />}
                 </>
               )}
+              {picture && !local && <Row icon={Scaling} label="Resize" disabled={busy} onClick={() => setTool("resize")} />}
               {picture && !local && <Row icon={SlidersHorizontal} label="Crop and adjust" disabled={busy} onClick={() => setTool("adjust")} />}
               {picture && prices && editor && <Row icon={Images} label="New versions" cost={editor.credits * 2} disabled={busy} onClick={versions} />}
               {picture && prices && !videoLocked(credits) && <Row icon={Clapperboard} label="Animate" onClick={animate} />}

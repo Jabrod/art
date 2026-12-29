@@ -120,6 +120,30 @@ export async function finish(pic: ImageBitmap, { turn, flip, crop, look }: { tur
   return { blob: await blobOf(out, type, 0.95), type, width: out.width, height: out.height }
 }
 
+/** Exactly this size, from the middle of the picture: what doesn't fit is cut off. */
+export async function resized(pic: ImageBitmap, width: number, height: number, mime: string) {
+  const by = Math.max(width / pic.width, height / pic.height)
+  const out = document.createElement("canvas")
+  out.width = width
+  out.height = height
+  const c = out.getContext("2d")!
+  c.imageSmoothingQuality = "high"
+  // halved until it is close, or thin lines break up
+  let from: CanvasImageSource & { width: number; height: number } = pic
+  for (let left = by; left < 0.5; left *= 2) {
+    const half = document.createElement("canvas")
+    half.width = Math.ceil(from.width / 2)
+    half.height = Math.ceil(from.height / 2)
+    const h = half.getContext("2d")!
+    h.imageSmoothingQuality = "high"
+    h.drawImage(from, 0, 0, half.width, half.height)
+    from = half
+  }
+  c.drawImage(from, (width - pic.width * by) / 2, (height - pic.height * by) / 2, pic.width * by, pic.height * by)
+  const type = mime === "image/jpeg" ? "image/jpeg" : "image/png"
+  return { blob: await blobOf(out, type, 0.95), type }
+}
+
 /** A frame of a clip as a file: where it is now, or its last. */
 export async function frameOf(url: string, at: number | "last"): Promise<File> {
   const v = document.createElement("video")

@@ -14,6 +14,8 @@ export interface Attachment {
   preview?: string
   /** picked from a page, not a file */
   part?: true
+  /** the picture open beside the chat, which the message is about */
+  about?: true
   /** absent while it is being read */
   files?: ChatFile[]
 }
@@ -180,13 +182,18 @@ export function SkillSuggest({ list, at, onPick, onAll }: { list: Skill[]; at: n
 }
 
 /** On a message that was sent. */
-export function Sent({ files = [], skills = [], search }: { files?: ChatFile[]; skills?: string[]; search?: boolean }) {
+export function Sent({ files = [], skills = [], search, onView }: { files?: ChatFile[]; skills?: string[]; search?: boolean; /** opens a picture that was sent */ onView?: (a: { id: string; kind: "image"; url: string; name: string }) => void }) {
   if (!files.length && !skills.length && !search) return null
   const tag = "inline-flex h-8 max-w-60 items-center gap-1.5 rounded-lg px-2.5 text-[13px]"
   return (
     <div className="mb-1.5 flex max-w-[85%] flex-wrap justify-end gap-1.5">
       {files.map((f, i) =>
-        f.kind === "image" && f.url ? (
+        f.kind === "image" && f.url && f.assetId && onView ? (
+          <button key={i} type="button" title={f.name} aria-label={`View ${f.name}`} onClick={() => onView({ id: f.assetId!, kind: "image", url: f.url!, name: f.name })}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={f.url} alt="" className="max-h-44 max-w-60 rounded-2xl object-cover" />
+          </button>
+        ) : f.kind === "image" && f.url ? (
           <a key={i} href={f.url} target="_blank" rel="noreferrer" title={f.name}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={f.url} alt={f.name} className="max-h-44 max-w-60 rounded-2xl object-cover" />

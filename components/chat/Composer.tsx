@@ -6,7 +6,7 @@
  * the API's model list (lib/maker.ts).
  */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowUp, Clock, Gem, Layers, Loader2, Lock, Mic, Monitor, RectangleHorizontal, Send, Square, Undo2, Volume2, VolumeX, WandSparkles } from "lucide-react"
+import { ArrowUp, Bot, Clock, Gem, Layers, Loader2, Lock, Mic, Monitor, RectangleHorizontal, Send, Square, Undo2, Volume2, VolumeX, WandSparkles } from "lucide-react"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { KIND, STUDIO_KINDS, type StudioKind } from "@/lib/kinds"
 import { costOf, pickChat, pickImage, pickVideo, pickVoice, SAME, useMaker, videoLocked, videoModelChange } from "@/lib/maker"
@@ -90,13 +90,16 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
   const options = pickChat(chat, s)
   const setOption = (change: ChatOptions) => chat && set({ chat: { ...s.chat, [chat.id]: { ...s.chat[chat.id], ...change } } })
   const locked = kind === "video" && videoLocked(credits)
-  const cost = costOf(kind, models, s, value.trim(), credits?.left, refs.length)
+  // the assistant decides what it takes, so there is no price to show first
+  const assisted = (kind === "image" || kind === "video") && s.assistant && Boolean(models?.features?.includes("agent"))
+  const cost = assisted ? undefined : costOf(kind, models, s, value.trim(), credits?.left, refs.length)
   const ready = kind === "chat" ? Boolean(chat) : kind === "image" ? Boolean(image) : kind === "video" ? Boolean(video) : Boolean(voice)
   const max = kind === "video" ? 2000 : kind === "chat" ? 40_000 : 4000
 
   const more = kind === "chat" ? extras : undefined
   const reading = more?.attached.some((a) => !a.files) || more?.skills.some((k) => !k.text)
-  const filled = Boolean(value.trim() || more?.attached.length) && !reading && !waiting
+  const about = more?.attached.some((a) => a.about)
+  const filled = Boolean(value.trim() || more?.attached.some((a) => !a.about)) && !reading && !waiting
 
   // "/" at the start picks a skill
   const slash = more?.features.includes("skills") ? /^\/([^\s/]*)$/.exec(value)?.[1].toLowerCase() : undefined
@@ -251,8 +254,8 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
           }}
           rows={compact ? 2 : rows}
           maxLength={max}
-          placeholder={typing ? "" : KIND[kind].placeholder}
-          aria-label={KIND[kind].placeholder}
+          placeholder={typing ? "" : about ? "Describe edits" : KIND[kind].placeholder}
+          aria-label={about ? "Describe edits" : KIND[kind].placeholder}
           style={{ minHeight: `${(compact ? 2 : rows) * (compact ? 24 : 28) + 6}px` }}
           className={`block max-h-[260px] w-full resize-none bg-transparent px-3 pt-1.5 text-ink [field-sizing:content] placeholder:text-[var(--faint)] scroll-thin ${compact ? "text-[15px] leading-6" : "text-[18px] leading-7 tracking-[-0.01em]"}`}
         />
@@ -285,6 +288,11 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
                   </button>
                 )}
               </>
+            )}
+            {(kind === "image" || kind === "video") && models?.features?.includes("agent") && (
+              <button type="button" className={`chip ${s.assistant ? "chip-active" : ""}`} aria-pressed={s.assistant} title="Made by the assistant, with web search, its computer and your files" onClick={() => set({ assistant: !s.assistant })}>
+                <Bot className="size-3.5" /> Assistant
+              </button>
             )}
             {(kind === "image" || kind === "video") && models?.tools && value.trim().length > 2 && (
               <button type="button" className="chip pop" onClick={improve} disabled={improving} title={improved ? "Back to your words" : "Write this out as a fuller prompt"}>

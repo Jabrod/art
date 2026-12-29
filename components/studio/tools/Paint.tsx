@@ -37,7 +37,7 @@ function draw(c: CanvasRenderingContext2D, strokes: Stroke[], paint: string, rub
   }
 }
 
-export function Paint({ stage, ratio, prices, onGo }: { stage: HTMLElement; ratio: number; prices: { fill: number; erase: number }; onGo: (req: Omit<EditRequest, "image">) => void }) {
+export function Paint({ stage, ratio, prices, erase, onGo }: { stage: HTMLElement; ratio: number; prices: { fill: number; erase: number }; /** only to take things out */ erase?: boolean; onGo: (req: Omit<EditRequest, "image">) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const ring = useRef<HTMLDivElement>(null)
   const now = useRef<Stroke | null>(null)
@@ -137,9 +137,14 @@ export function Paint({ stage, ratio, prices, onGo }: { stage: HTMLElement; rati
         </button>
       </div>
       <Range label="Size" value={size} min={2} max={40} onChange={setSize} />
-      <Words value={words} onChange={setWords} placeholder="What should be there instead" rows={2} onEnter={() => painted && words.trim() && go("fill")} />
-      <Go cost={prices.fill} disabled={!painted || !words.trim()} onClick={() => go("fill")}>Replace</Go>
-      <button type="button" className="btn-ghost !h-11 w-full" disabled={!painted} onClick={() => go("erase")}>Remove what's there</button>
+      {erase ? (
+        <Go cost={prices.erase} disabled={!painted} onClick={() => go("erase")}>Erase</Go>
+      ) : (
+        <>
+          <Words value={words} onChange={setWords} placeholder="What should be there instead" rows={2} onEnter={() => painted && words.trim() && go("fill")} />
+          <Go cost={prices.fill} disabled={!painted || !words.trim()} onClick={() => go("fill")}>Replace</Go>
+        </>
+      )}
     </div>
   )
 }

@@ -18,14 +18,15 @@ import { firstAssets, assetsKey, keepChat, keptChat, loadChat, useKept } from "@
 import { beginWriting, endWriting, followWriting, tellWriting, writingIn } from "@/lib/writing"
 import { KIND, type StudioKind } from "@/lib/kinds"
 import { CHAT_MODEL_KEY, pickChat, pickImage, pickVideo, pickVoice, useMaker, videoModelChange } from "@/lib/maker"
-import { make, retry, useMaking, type Making } from "@/lib/making"
+import { make, note, retry, useMaking, type Making } from "@/lib/making"
 import { morph, usePresence, writer } from "@/lib/motion"
 import { ArtError, store, type AppRun, type ChatEvent, type ChatMessage, type LibraryAsset, type MadeFile } from "@/lib/store"
 import { BoardPicker } from "@/components/ui/BoardPicker"
 import { MediaCard } from "@/components/studio/MediaCard"
 import { plain } from "@/lib/places"
 import { asLibrary, tell } from "@/lib/library"
-import { useViewer } from "@/lib/viewer"
+import { family, useViewer } from "@/lib/viewer"
+import { asMessage, takeOver, type Handoff } from "@/lib/handoff"
 import { ClipComing, useClips } from "./Clips"
 import { Stage } from "@/components/studio/Stage"
 import { AppsDialog } from "./AppsDialog"
@@ -53,6 +54,8 @@ import { useExtras } from "./useExtras"
 const OVERVIEW_KEY = "jabrod-art:overview"
 /** the tab with every command of the chat */
 const TERMINAL = "terminal"
+/** the tab with the picture being worked on */
+const PICTURE = "picture"
 
 const editsKey = (chatId: string) => `jabrod-art:edits:${chatId}`
 const NONE: Making[] = []
@@ -148,6 +151,10 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     e.preventDefault()
     showBrowser(url)
   }
+  /** the picture open beside the chat; until it is put away, a message is about it */
+  const [picture, setPicture] = useState<LibraryAsset | null>(null)
+  const [asideId, setAsideId] = useState<string>()
+  const about = picture && openArtifact === PICTURE && picture.id !== asideId && added.features.includes("files") ? picture : null
   const extras = { ...added, onBrowser: canBrowse ? () => showBrowser() : undefined }
   const pickPart = useCallback((p: Part, of: string) => {
     onPart(p, of)
@@ -315,6 +322,13 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     if (panelRef.current || window.innerWidth < 1024 || compact) show()
     else morph(show)
   }, [compact])
+  /** A picture opens beside the chat where there is room, and full screen where there isn't. */
+  const viewPicture = useCallback((a: AssetRef & Partial<LibraryAsset>, all: (AssetRef & Partial<LibraryAsset>)[] = [a]) => {
+    if (a.kind !== "image" || compact || window.innerWidth < 1024 || a.url.startsWith("idb:")) return useViewer.getState().open(a, all)
+    setPicture(asLibrary(a))
+    setAsideId(undefined)
+    showTabRef.current(PICTURE)
+  }, [compact])
   const closeArtifact = useCallback(() => (window.innerWidth < 1024 || compact ? setOpenArtifact(null) : morph(() => setOpenArtifact(null))), [compact])
 
   /** What the panel shows: a page of the browser, or an artifact. One that is gone gives way to the newest. */
@@ -346,11 +360,13 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const webTab = browser.tabs.find((t) => t.id === openArtifact)
   const commands = useMemo(() => messages.flatMap((m) => (m.steps ?? NO_STEPS).filter((s) => s.tool === "run" && s.command).map((s) => (streaming && m.id === messages.at(-1)?.id ? s : ended(s)))), [messages, streaming])
   const inTerminal = openArtifact === TERMINAL
+  const inPicture = openArtifact === PICTURE && picture !== null
   openRef.current = openArtifact
-  const shownArtifact = openArtifact && !webTab && !madeFile && !runningApp && !inTerminal ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
+  const shownArtifact = openArtifact && !webTab && !madeFile && !runningApp && !inTerminal && openArtifact !== PICTURE ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
   if (shownArtifact && !tabbed.includes(shownArtifact.id)) setTabbed([...tabbed, shownArtifact.id])
   const tabs = [
     ...tabbed.flatMap((id): PanelTab[] => {
+      if (id === PICTURE) return picture ? [{ id, title: picture.name || plain(picture.prompt) || "Picture", icon: ImageIcon }] : []
       if (id === TERMINAL) return [{ id, title: "Terminal", icon: SquareTerminal, busy: commands.at(-1)?.state === "run" }]
       const a = artifacts.find((x) => x.id === id)
       const f = given.find((x) => `file.${x.id}` === id)
@@ -369,7 +385,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const closeTab = (id: string) => {
     const at = tabs.findIndex((t) => t.id === id)
     const next = tabs[at + 1] ?? tabs[at - 1]
-    const shown = id === (madeFile || runningApp || inTerminal ? openArtifact : (webTab?.id ?? shownArtifact?.id))
+    const shown = id === (madeFile || runningApp || inTerminal || inPicture ? openArtifact : (webTab?.id ?? shownArtifact?.id))
     const drop = () => {
       if (shown) setOpenArtifact(next?.id ?? null)
       // with the last tab gone, the overview takes its place
@@ -384,7 +400,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const lastTab = useRef<string | null>(null)
   if (openArtifact) lastTab.current = openArtifact
   const showable = given.findLast((f) => lookOf(f.name))
-  const canPanel = canBrowse || artifacts.length > 0 || Boolean(showable)
+  const canPanel = canBrowse || Boolean(picture) || artifacts.length > 0 || Boolean(showable)
   const togglePanel = () => {
     if (openArtifact) return closeArtifact()
     const back = tabs.find((t) => t.id === lastTab.current || lastTab.current?.startsWith(`${t.id}/`)) ? lastTab.current : (tabs.at(-1)?.id ?? artifacts.findLast((a) => a.view)?.id ?? artifacts.at(-1)?.id)
@@ -482,6 +498,10 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     if (!text || kind === "chat" || starting) return
     const built = buildRequest(kind, models, text, boardId ?? null)
     if (!built) return
+    if (kind !== "audio" && settings.assistant && models?.features?.includes("agent")) {
+      setKind("chat")
+      return void send(text, undefined, undefined, asMessage(text, built))
+    }
     setStarting(true)
     setInput("")
     toEnd()
@@ -504,12 +524,15 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   }
 
   const send = useCallback(
-    async (textArg?: string, instead?: ChatMessage, on?: boolean) => {
+    async (textArg?: string, instead?: ChatMessage, on?: boolean, handed?: Handoff) => {
       const text = (textArg ?? input).trim()
       if (streaming) return
       const taken = on ? {} : take()
       if (!taken) return
-      const { files, ...extra } = taken as NonNullable<ReturnType<typeof take>>
+      const { files: own, ...extra } = taken as NonNullable<ReturnType<typeof take>>
+      const open = !handed && about && !own?.some((f) => f.kind === "image" && f.assetId === about.id) ? [{ kind: "image" as const, name: about.name || "Picture", assetId: about.id, url: about.url }] : []
+      const going_ = [...open, ...(own ?? []), ...(handed?.files ?? [])]
+      const files = going_.length ? going_ : undefined
       // a message sent again keeps the files and skills it had
       const going = instead ? instead.files : files
       if (!text && !going?.length && !on) return
@@ -555,7 +578,12 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         if ("app" in e && !compact && window.innerWidth >= 1024) setTimeout(() => showTabRef.current(`app.${e.app.id}`))
         change(replyId, (x) => ("app" in e ? { ...x, app: e.app } : "step" in e ? { ...x, steps: x.steps?.some((s) => s.id === e.step.id) ? x.steps.map((s) => (s.id === e.step.id ? e.step : s)) : [...(x.steps ?? []), e.step] } : "plan" in e ? { ...x, plan: e.plan } : "end" in e ? { ...x, end: e.end } : "made" in e ? { ...x, made: [...(x.made ?? []).filter((f) => f.name !== e.made.name), e.made] } : "ask" in e ? { ...x, asks: [...(x.asks ?? []), e.ask] } : "clip" in e ? { ...x, clips: [...(x.clips ?? []), e.clip] } : "asset" in e ? { ...x, assets: [...(x.assets ?? []), e.asset] } : x))
         // the Library and what was made here know about it straight away
-        if ("asset" in e) tell({ added: [asLibrary({ ...e.asset, source: "generated" })] })
+        if ("asset" in e) {
+          const made = asLibrary({ ...e.asset, source: "generated" })
+          tell({ added: [made] })
+          // a new version of the picture on show takes its place
+          if (made.kind === "image") setPicture((p) => (p && made.from === p.id ? made : p))
+        }
       }
       let shownMade = false
       let shownTerminal = false
@@ -578,6 +606,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
             ...pickChat(chatModels.find((m) => m.id === model), useMaker.getState().s),
             ...extra,
             media: mediaHere(id),
+            want: handed?.want,
             ...(on ? { go: true, apps: extras.apps.map((a) => a.id) } : instead ? { skills: undefined, replace: instead.saved ?? instead.id } : { files }),
           },
           {
@@ -625,8 +654,17 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         inputRef.current?.focus()
       }
     },
-    [input, extras.attached, take, clear, restore, streaming, chatId, model, boardId, compact, chatModels, ensureChat, upsertChat, onChatCreated, openFile, toast, loadMe, hold, toEnd],
+    [input, about, extras.attached, take, clear, restore, streaming, chatId, model, boardId, compact, chatModels, ensureChat, upsertChat, onChatCreated, openFile, toast, loadMe, hold, toEnd],
   )
+
+  // asked for on the Images or Videos page
+  const sendRef = useRef(send)
+  sendRef.current = send
+  useEffect(() => {
+    if (initialId || compact || !model) return
+    const h = takeOver()
+    if (h) void sendRef.current(h.text, undefined, undefined, h)
+  }, [initialId, compact, model])
 
   const stop = () => (abortRef.current ? abortRef.current.abort() : chatId && writingIn(chatId)?.stop())
 
@@ -768,7 +806,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const panel = usePresence(compact ? openArtifact : null)
   const drawer = usePresence(sheet)
   const title = useApp((s) => s.chats.find((c) => c.id === chatId)?.title) ?? "New chat"
-  const { sentFiles, media, sources } = useMemo(() => {
+  const { pictures, sentFiles, media, sources } = useMemo(() => {
     const files = new Map<string, NonNullable<ChatMessage["files"]>[number]>()
     const pages = new Map<string, Source>()
     for (const m of messages) {
@@ -776,7 +814,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       for (const s of m.steps ?? []) if (s.url && s.state === "done") pages.set(s.url, { url: s.url, title: s.text })
     }
     const media: (AssetRef & { prompt?: string })[] = [...messages.flatMap((m) => m.assets ?? []), ...made.flatMap((m) => m.assets.map((a) => ({ ...a, prompt: m.prompt })))]
-    return { sentFiles: [...files.values()], media: media.reverse(), sources: [...pages.values()] }
+    const sent = messages.flatMap((m) => (m.files ?? []).flatMap((f) => (f.kind === "image" && f.assetId && f.url ? [asLibrary({ id: f.assetId, kind: "image", url: f.url, name: f.name, createdAt: m.createdAt })] : [])))
+    const pictures = [...sent, ...media.filter((a) => a.kind === "image").map(asLibrary)]
+    return { pictures, sentFiles: [...files.values()], media: media.reverse(), sources: [...pages.values()] }
   }, [messages, made])
   const openId = compact ? panel.shown : openArtifact
 
@@ -793,7 +833,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       onChatModel={pickModel}
       compact={compact}
       rows={empty ? 3 : 1}
-      extras={extras}
+      extras={about ? { ...extras, attached: [{ id: about.id, name: about.name || "Picture", preview: about.thumb ?? about.url, about: true, files: [] }, ...extras.attached.filter((a) => a.id !== about.id)], onDetach: (id) => (id === about.id ? setAsideId(id) : extras.onDetach(id)) } : extras}
       ideas={empty && !compact}
       inputRef={inputRef}
     />
@@ -801,7 +841,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
 
   const toggles = (big?: boolean) => <Toggles big={big} views={empty ? undefined : views} panel={Boolean(openArtifact)} onPanel={canPanel ? togglePanel : undefined} />
 
-  const panelEl = openId && (browser.tabs.some((t) => t.id === openId) || madeFile || runningApp || openId === TERMINAL || artifacts.length > 0) ? (
+  const panelEl = openId && (browser.tabs.some((t) => t.id === openId) || madeFile || runningApp || inPicture || openId === TERMINAL || artifacts.length > 0) ? (
     <ArtifactPanel
       tabs={tabs}
       onCloseTab={closeTab}
@@ -812,6 +852,19 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       onWeb={(url) => (canBrowse ? showBrowser(url) : window.open(url, "_blank", "noopener"))}
       made={given.find((f) => `file.${f.id}` === openId)}
       app={runningApp && appProps(runningApp)}
+      picture={
+        inPicture
+          ? {
+              asset: picture,
+              trail: family(picture, pictures),
+              onShow: setPicture,
+              onMade: (what, a) => {
+                if (chatId) note(chatId, what, [a])
+                setPicture((p) => (p?.id === a.from ? a : p))
+              },
+            }
+          : undefined
+      }
       terminal={openId === TERMINAL ? commands : undefined}
       onRun={onRun}
       artifacts={artifacts}
@@ -886,7 +939,10 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
         if (over) setOpenArtifact(id)
         else morph(() => setOpenArtifact(id))
       }}
-      onView={(a) => useViewer.getState().open(a, [a])}
+      onView={(a) => {
+        setSheet(false)
+        viewPicture(a)
+      }}
       onSource={(url) => {
         setSheet(false)
         if (canBrowse) showBrowser(url)
@@ -924,10 +980,10 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
             {loading && <Opening />}
             {turns.map(({ message: m, making }) =>
               making ? (
-                <MediaTurn key={making.id} fresh={making.createdAt > opened} making={making} onRetry={again} onReuse={reuse} onAdd={onAddAssets} />
+                <MediaTurn key={making.id} fresh={making.createdAt > opened} making={making} onRetry={again} onReuse={reuse} onAdd={onAddAssets} onView={viewPicture} />
               ) : m!.role === "user" ? (
                 <div key={m!.id} data-turn="mine" className={`group/mine mb-6 flex flex-col items-end ${m!.createdAt > opened ? "rise" : ""}`}>
-                  <Sent files={m!.files} skills={m!.skills} search={m!.search} />
+                  <Sent files={m!.files} skills={m!.skills} search={m!.search} onView={viewPicture} />
                   {editing?.id === m!.id ? (
                     <form
                       className="composer w-full rounded-3xl bg-black p-2.5"
@@ -981,7 +1037,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
                     <div className="my-3 flex flex-wrap gap-3">
                       {m!.assets.map((a) => (
                         <div key={a.id} className="h-64 max-w-full" style={{ aspectRatio: a.width && a.height ? `${a.width} / ${a.height}` : "1 / 1" }}>
-                          <MediaCard asset={a} fill onOpen={() => useViewer.getState().open(a, [a])} />
+                          <MediaCard asset={a} fill onOpen={() => viewPicture(a)} onEdit={a.url.startsWith("idb:") ? undefined : () => viewPicture(a)} />
                         </div>
                       ))}
                     </div>

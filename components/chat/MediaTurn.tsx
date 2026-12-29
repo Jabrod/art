@@ -9,13 +9,12 @@ import { KIND } from "@/lib/kinds"
 import { downloadAsset } from "@/lib/media"
 import type { Making } from "@/lib/making"
 import { plain } from "@/lib/places"
-import { useViewer } from "@/lib/viewer"
 import { BoardPicker } from "@/components/ui/BoardPicker"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
 import { MediaCard } from "@/components/studio/MediaCard"
 
-export const MediaTurn = memo(function MediaTurn({ making: m, fresh, onRetry, onReuse, onAdd }: { making: Making; /** just asked for, so it arrives rather than being there */ fresh?: boolean; onRetry: (m: Making) => void; onReuse: (m: Making) => void; onAdd?: (assets: AssetRef[], prompt: string) => void }) {
-  const open = useViewer((s) => s.open)
+export const MediaTurn = memo(function MediaTurn({ making: m, fresh, onRetry, onReuse, onAdd, onView }: { making: Making; /** just asked for, so it arrives rather than being there */ fresh?: boolean; onRetry: (m: Making) => void; onReuse: (m: Making) => void; onView: (a: AssetRef & { prompt?: string }, all: (AssetRef & { prompt?: string })[]) => void; onAdd?: (assets: AssetRef[], prompt: string) => void }) {
+  const view = (a: AssetRef) => onView({ ...a, prompt: m.prompt }, m.assets.map((x) => ({ ...x, prompt: m.prompt })))
   const Icon = KIND[m.kind].icon
   const ratio = (m.aspect ?? (m.kind === "video" ? "16:9" : "1:1")).split(":").map(Number)
   const tall = ratio[1] > ratio[0]
@@ -45,7 +44,7 @@ export const MediaTurn = memo(function MediaTurn({ making: m, fresh, onRetry, on
                     <Loader2 className="size-5 animate-spin text-ink/80" />
                   </div>
                 ))
-              : m.assets.map((a) => (m.kind === "audio" ? <VoiceClip key={a.id} asset={a} label={m.prompt} /> : <MediaCard key={a.id} asset={a} bare develop={fresh} onOpen={() => open({ ...a, source: "generated", prompt: m.prompt }, m.assets.map((x) => ({ ...x, source: "generated" as const, prompt: m.prompt })))} />))}
+              : m.assets.map((a) => (m.kind === "audio" ? <VoiceClip key={a.id} asset={a} label={m.prompt} /> : <MediaCard key={a.id} asset={a} bare develop={fresh} onOpen={() => view(a)} onEdit={a.url.startsWith("idb:") ? undefined : () => view(a)} />))}
           </div>
           {m.status === "done" && (
             <div className={`mt-2.5 flex flex-wrap items-center gap-1.5 ${fresh ? "rise" : ""}`}>
@@ -64,9 +63,11 @@ export const MediaTurn = memo(function MediaTurn({ making: m, fresh, onRetry, on
               <button className="icon-btn !size-9" onClick={() => m.assets.forEach((a, i) => setTimeout(() => downloadAsset(a), i * 400))} aria-label="Download" title="Download">
                 <Download className="size-4" />
               </button>
-              <button className="icon-btn !size-9" onClick={() => onReuse(m)} aria-label="Use this prompt again" title="Use this prompt again">
-                <RotateCcw className="size-4" />
-              </button>
+              {!m.edit && (
+                <button className="icon-btn !size-9" onClick={() => onReuse(m)} aria-label="Use this prompt again" title="Use this prompt again">
+                  <RotateCcw className="size-4" />
+                </button>
+              )}
               <span className="ml-auto text-[12.5px] text-[var(--faint)]">{m.model}</span>
             </div>
           )}

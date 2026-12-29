@@ -30,6 +30,8 @@ export interface Making {
   /** a running video job */
   job?: string
   request: MakeRequest
+  /** done beside the chat, with a tool */
+  edit?: true
   createdAt: string
 }
 
@@ -152,6 +154,15 @@ export function make(chatId: string, request: MakeRequest, about: { model: strin
   useMaking.setState((st) => ({ chats: { ...st.chats, [chatId]: list } }))
   write(key(chatId), list)
   run(chatId, m)
+}
+
+/** An edit made beside the chat, kept in it like anything else made there. */
+export function note(chatId: string, what: string, assets: AssetRef[]) {
+  useMaking.getState().open(chatId)
+  const m: Making = { id: `edit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, kind: "image", prompt: what, model: "", edit: true, count: assets.length, aspect: assets[0]?.width && assets[0].height ? `${assets[0].width}:${assets[0].height}` : undefined, status: "done", assets, request: { kind: "image", req: { prompt: what, model: "" } }, createdAt: new Date().toISOString() }
+  const list = [...(useMaking.getState().chats[chatId] ?? []), m]
+  useMaking.setState((st) => ({ chats: { ...st.chats, [chatId]: list } }))
+  write(key(chatId), list)
 }
 
 /** Runs a failed request again, in place. */
