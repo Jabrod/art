@@ -7,6 +7,7 @@ import type { AssetRef } from "@/lib/board"
 import { downloadAsset, useAssetUrl } from "@/lib/media"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
 import { BoardPicker } from "@/components/ui/BoardPicker"
+import { Player } from "@/components/ui/Player"
 
 export interface CardAsset extends AssetRef {
   prompt?: string
@@ -18,7 +19,9 @@ const ACTION = "icon-btn !bg-black/65 !text-white hover:!bg-black/85"
 export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, bare, develop, fill }: { asset: CardAsset; onOpen?: () => void; onReuse?: (prompt: string) => void; /** the media alone; its actions are elsewhere */ bare?: boolean; /** arrives like a print developing */ develop?: boolean; /** takes its parent's size */ fill?: boolean }) {
   const url = useAssetUrl(asset)
   const [loaded, setLoaded] = useState(false)
-  const ratio = asset.width && asset.height ? `${asset.width} / ${asset.height}` : asset.kind === "video" ? "16 / 9" : "1 / 1"
+  /** a clip's own shape, when it wasn't kept with it */
+  const [seen, setSeen] = useState<string>()
+  const ratio = asset.width && asset.height ? `${asset.width} / ${asset.height}` : asset.kind === "video" ? (seen ?? "16 / 9") : "1 / 1"
   const actions = (
     <>
       {asset.prompt && onReuse && (
@@ -58,7 +61,7 @@ export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, bare,
             }} onLoad={() => setLoaded(true)} data-loaded={loaded || undefined} className={`h-full w-full object-cover ${develop ? "develop" : "arrive"}`} />
           </button>
         ) : (
-          <video src={url} controls preload="metadata" playsInline aria-label={asset.prompt ?? asset.name} className={`absolute inset-0 h-full w-full bg-black object-contain ${develop ? "develop" : ""}`} />
+          <Player src={url} label={asset.prompt ?? asset.name} onSize={(w, h) => w && h && setSeen(`${w} / ${h}`)} className={`!absolute inset-0 ${develop ? "develop" : ""}`} />
         ))}
       {bare && asset.kind === "video" && onOpen && (
         <button type="button" className={`${ACTION} !absolute right-2 top-2`} title="Open" aria-label="Open" onClick={onOpen}>

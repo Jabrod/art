@@ -20,6 +20,7 @@ import { complain, useWorking, work } from "@/lib/working"
 import { BoardPicker } from "@/components/ui/BoardPicker"
 import { Close } from "@/components/ui/Close"
 import { ModelPicker } from "@/components/ui/ModelPicker"
+import { Player } from "@/components/ui/Player"
 import { FolderMenu } from "./FolderMenu"
 import { Adjust } from "./tools/Adjust"
 import { Compare } from "./tools/Compare"
@@ -240,7 +241,7 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
                     className="h-full w-full rounded-[inherit] bg-cover"
                   />
                 ) : (
-                  <video ref={clip} src={url} controls autoPlay loop playsInline onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} className="h-full w-full rounded-[inherit] bg-black" />
+                  <Player key={url} ref={clip} src={url} auto label={text || asset.name} onSize={(w, h) => setSize({ w, h })} className="h-full w-full rounded-[inherit]" />
                 )}
                 {comparing && comparable && <Compare before={comparable.url} />}
                 {busy && (

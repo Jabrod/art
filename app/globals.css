@@ -581,3 +581,63 @@ input:not([type="range"], [type="checkbox"]):focus-visible {
 input[type="range"] {
   accent-color: var(--color-blue);
 }
+
+/* The line of a clip (components/ui/Player.tsx): thin at rest, thicker under the pointer. */
+.player-line {
+  --at: 0%;
+  --thick: 3px;
+  appearance: none;
+  min-width: 0;
+  flex: 1;
+  height: 28px;
+  margin-inline: 6px;
+  cursor: pointer;
+  background: transparent;
+}
+.player-line:hover,
+.player-line:focus-visible,
+.player-line:active {
+  --thick: 5px;
+}
+.player-line::-webkit-slider-runnable-track {
+  height: var(--thick);
+  border-radius: 99px;
+  background: linear-gradient(to right, #fff var(--at), rgb(255 255 255 / 0.3) var(--at));
+  transition: height 0.15s ease-out;
+}
+.player-line::-moz-range-track {
+  height: var(--thick);
+  border-radius: 99px;
+  background: linear-gradient(to right, #fff var(--at), rgb(255 255 255 / 0.3) var(--at));
+}
+.player-line::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: calc((var(--thick) - 13px) / 2);
+  border-radius: 99px;
+  background: #fff;
+  scale: 0;
+  transition: scale 0.15s ease-out;
+}
+.player-line::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 99px;
+  background: #fff;
+}
+.player-line:hover::-webkit-slider-thumb,
+.player-line:focus-visible::-webkit-slider-thumb,
+.player-line:active::-webkit-slider-thumb {
+  scale: 1;
+}
+@media (pointer: coarse) {
+  .player-line {
+    height: 44px;
+    --thick: 4px;
+  }
+  .player-line::-webkit-slider-thumb {
+    scale: 1;
+  }
+}

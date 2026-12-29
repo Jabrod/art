@@ -15,6 +15,7 @@ import { runNode, replaceWithFile } from "@/lib/generate"
 import { downloadAsset, useAssetUrl } from "@/lib/media"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
 import { KindArt } from "@/components/ui/KindArt"
+import { Player } from "@/components/ui/Player"
 import { FOOTER, HEADER, KIND_LABEL } from "@/lib/nodes"
 import { useBoard, type FlowNode } from "@/lib/useBoard"
 
@@ -199,7 +200,7 @@ export const VideoNode = memo(function VideoNode({ id, data, selected }: NodePro
     >
       <div className="relative min-h-0 flex-1 bg-black">
         {data.asset && url && data.status !== "working" ? (
-          <video src={url} controls preload="metadata" playsInline className="nodrag absolute inset-0 h-full w-full object-contain" />
+          <Player src={url} label={data.asset.name} className="!absolute inset-0" />
         ) : (
           <MediaState id={id} kind="video" />
         )}

@@ -7,6 +7,7 @@ import type { MadeFile } from "@/lib/store"
 import { ExcelView, PowerPointView, WordView } from "./Office"
 import { DocView, PagesBar, usePageAt, useWidth } from "./Pages"
 import { TableView } from "./Papers"
+import { Player } from "@/components/ui/Player"
 
 type Look = "pdf" | "image" | "video" | "audio" | "markdown" | "table" | "text" | "word" | "excel" | "powerpoint" | null
 const LOOKS: [RegExp, Look][] = [
@@ -83,7 +84,7 @@ export function FileView({ file }: { file: MadeFile }) {
         <img src={file.url} alt={file.name} className="max-h-full max-w-full object-contain" />
       </div>
     )
-  if (look === "video") return <video src={file.url} controls playsInline className="min-h-0 w-full flex-1 bg-black object-contain" />
+  if (look === "video") return <Player src={file.url} label={file.name} className="min-h-0 w-full flex-1" />
   if (look === "audio") return <div className="grid min-h-0 flex-1 place-items-center p-6"><audio src={file.url} controls className="w-full max-w-md" /></div>
   return null
 }
