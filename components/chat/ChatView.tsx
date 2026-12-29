@@ -47,7 +47,7 @@ import { useMaterials } from "@/lib/materials"
 import { SkillsDialog } from "./SkillsDialog"
 import { AppCard } from "./RunningApp"
 import { Asks, Going, Work, type LogStep } from "./Steps"
-import { pieces } from "@/lib/turns"
+import { pieces, withoutNumbers } from "@/lib/turns"
 import { useReading } from "./useReading"
 import { useExtras } from "./useExtras"
 
@@ -1029,7 +1029,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
               ) : (
                 <div key={m!.id} data-turn="reply" className="group mb-10">
                   <Told m={m!} steps={workOf(m!)} live={streaming && m!.id === lastId}>
-                    {(text) => <Markdown text={text} renderPrompt={promptCard} onOpen={showCode} folders={folders} />}
+                    {(text) => <Markdown text={m!.assets?.length ? withoutNumbers(text) : text} renderPrompt={promptCard} onOpen={showCode} folders={folders} />}
                   </Told>
                   {m!.app && <AppCard {...appProps(m!.app)} onOpen={() => showTab(`app.${m!.app!.id}`)} />}
                   {m!.made?.length ? <FileCards files={m!.made} onOpen={openFile} /> : null}

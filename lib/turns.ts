@@ -49,3 +49,6 @@ export function summary(steps: { tool: string; text: string }[]) {
   const said = [...new Set(steps.map((s) => s.tool))].flatMap((tool) => SAID[tool]?.(steps.filter((s) => s.tool === tool)) ?? []).join(", ")
   return said ? said[0].toUpperCase() + said.slice(1) : `${steps.length} ${steps.length === 1 ? "step" : "steps"}`
 }
+
+/** A reply that brings pictures or clips sometimes ends on their numbers in the chat's own list ("1"), which mean nothing to the person. */
+export const withoutNumbers = (text: string) => text.replace(/(?:\n\s*\[?\d{1,2}\]?[ \t]*)+\s*$/, "")

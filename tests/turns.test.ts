@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { pieces, summary } from "@/lib/turns"
+import { pieces, summary, withoutNumbers } from "@/lib/turns"
 
 const s = (id: string, at?: number) => ({ id, at })
 
@@ -29,4 +29,12 @@ test("what was done, in words", () => {
   expect(summary([f("file", "a"), f("file", "b"), f("file", "a"), f("run", "x")])).toBe("Wrote 2 files, ran a command")
   expect(summary([f("app", "x")])).toBe("Used your apps")
   expect(summary([f("other", "x"), f("other", "y")])).toBe("2 steps")
+})
+
+test("the numbers of the pictures a reply brings are left out of its words", () => {
+  expect(withoutNumbers("Here it is:\n\n1")).toBe("Here it is:")
+  expect(withoutNumbers("Here they are:\n\n[2]\n3\n")).toBe("Here they are:")
+  expect(withoutNumbers("1. Red\n2. Blue")).toBe("1. Red\n2. Blue")
+  expect(withoutNumbers("Made in\n\n2027")).toBe("Made in\n\n2027")
+  expect(withoutNumbers("12")).toBe("12")
 })
