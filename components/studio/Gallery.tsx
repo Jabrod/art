@@ -12,11 +12,11 @@ const ACTION = "icon-btn !size-9 !bg-black/65 !text-white hover:!bg-black/85"
 /** A frame's share of its row. Very wide or tall ones are cropped, so a row keeps its height. */
 export const share = (ratio: number): React.CSSProperties => {
   const r = Math.min(2.6, Math.max(0.5, ratio))
-  return { flexGrow: r, flexBasis: `calc(var(--row) * ${r})`, aspectRatio: String(r), maxWidth: `calc(var(--row) * ${r} * 1.7)` }
+  return { flexGrow: r, flexBasis: `calc(var(--row) * ${r})`, aspectRatio: String(r), maxWidth: `calc(var(--row) * ${r} * var(--most))` }
 }
 
 export const Rows = ({ children, className = "", ...rest }: React.ComponentProps<"div">) => (
-  <div {...rest} className={`flex flex-wrap gap-2 [--row:128px] sm:gap-3 sm:[--row:210px] ${className}`}>
+  <div {...rest} className={`flex flex-wrap gap-2 [--most:2.8] [--row:128px] sm:gap-3 sm:[--most:1.7] sm:[--row:210px] ${className}`}>
     {children}
     {/* takes what is left of the last row */}
     <span aria-hidden className="h-0 min-w-0 grow-[999] basis-0" />

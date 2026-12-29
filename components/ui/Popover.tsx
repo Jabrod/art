@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { usePresence } from "@/lib/motion"
 
 /** A button with a small panel. It opens to the side that has room, and closes on Escape or a press elsewhere. */
@@ -10,6 +10,19 @@ export function Popover({ button, label, className = "", panel = "w-64", align =
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const { shown, leaving } = usePresence(open)
+  const sheet = useRef<HTMLDivElement>(null)
+
+  // moved over when it would run off a narrow screen
+  useLayoutEffect(() => {
+    const el = sheet.current
+    if (!shown || !el || !box.current) return
+    el.style.marginInline = ""
+    const at = box.current.getBoundingClientRect()
+    const left = align === "right" ? at.right - el.offsetWidth : at.left
+    const by = Math.max(12, Math.min(left, window.innerWidth - el.offsetWidth - 12)) - left
+    if (align === "right") el.style.marginRight = `${-by}px`
+    else el.style.marginLeft = `${by}px`
+  }, [shown, align])
 
   useEffect(() => {
     if (!open) return
@@ -49,7 +62,7 @@ export function Popover({ button, label, className = "", panel = "w-64", align =
         {button}
       </button>
       {shown && (
-        <div role="dialog" aria-label={label} data-leaving={leaving} className={`menu pop absolute z-50 max-w-[calc(100vw-32px)] ${panel} ${below ? "top-full mt-2" : "bottom-full mb-2"} ${align === "right" ? "right-0" : "left-0"}`}>
+        <div ref={sheet} role="dialog" aria-label={label} data-leaving={leaving} className={`menu pop absolute z-50 max-w-[calc(100vw-32px)] ${panel} ${below ? "top-full mt-2" : "bottom-full mb-2"} ${align === "right" ? "right-0" : "left-0"}`}>
           {children(() => setOpen(false))}
         </div>
       )}

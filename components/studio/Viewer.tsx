@@ -236,8 +236,8 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
                     draggable={false}
                     decoding="async"
                     onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-                    style={asset.thumb ? { backgroundImage: `url("${asset.thumb}")` } : undefined}
-                    className={`h-full w-full rounded-[inherit] bg-cover ${asset.tool === "cutout" ? "!bg-none [background:repeating-conic-gradient(#2a2a31_0_25%,#1d1d23_0_50%)_0_0/24px_24px]" : ""}`}
+                    style={asset.tool === "cutout" ? { background: "repeating-conic-gradient(#2a2a31 0 25%, #1d1d23 0 50%) 0 0 / 24px 24px" } : asset.thumb ? { backgroundImage: `url("${asset.thumb}")` } : undefined}
+                    className="h-full w-full rounded-[inherit] bg-cover"
                   />
                 ) : (
                   <video ref={clip} src={url} controls autoPlay loop playsInline onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} className="h-full w-full rounded-[inherit] bg-black" />
@@ -276,7 +276,7 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
         )}
       </div>
 
-      <aside className="flex max-h-[56dvh] w-full shrink-0 flex-col overflow-y-auto border-[var(--line)] bg-paper-2 p-4 pb-[max(16px,env(safe-area-inset-bottom))] scroll-thin max-md:rounded-t-3xl max-md:border-t md:max-h-none md:w-[340px] md:border-l">
+      <aside key={tool ?? "menu"} className="flex max-h-[56dvh] w-full shrink-0 flex-col overflow-y-auto border-[var(--line)] bg-paper-2 p-4 pb-[max(16px,env(safe-area-inset-bottom))] scroll-thin max-md:rounded-t-3xl max-md:border-t md:max-h-none md:w-[340px] md:border-l">
         {tool === "paint" && frame && prices && <Paint stage={frame} ratio={ratio} prices={prices} onGo={edit} />}
         {tool === "expand" && area && url && prices && <Expand area={area} url={url} width={size.w || 1} height={size.h || 1} price={prices.expand} onGo={edit} />}
         {tool === "adjust" && area && url && (
