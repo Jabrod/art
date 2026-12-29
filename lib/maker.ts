@@ -12,6 +12,9 @@ import type { StudioKind } from "@/lib/kinds"
 export interface MakerSettings {
   imageModel: string
   imageAspect: string
+  /** "" = the model's own */
+  quality: string
+  style: string
   count: number
   videoModel: string
   videoAspect: string
@@ -26,7 +29,7 @@ export interface MakerSettings {
 }
 
 export const DEFAULTS: MakerSettings = {
-  imageModel: "", imageAspect: "1:1", count: 1,
+  imageModel: "", imageAspect: "1:1", quality: "", style: "", count: 1,
   videoModel: "", videoAspect: "16:9", seconds: 0, resolution: "720p", sound: false,
   voiceModel: "", voice: "",
   chat: {},
@@ -37,9 +40,33 @@ const choose = <T extends { id: string; default?: boolean }>(list: T[] | undefin
 
 const oneOf = <T,>(options: T[], ...wanted: T[]) => wanted.find((w) => options.includes(w)) ?? options[0]
 
-export function pickImage(models: Models | null, s: MakerSettings) {
+/** The shape of the image it works from. */
+export const SAME = "same"
+
+/** `refs`: how many images were given to work from. The model takes as many as it can. */
+export function pickImage(models: Models | null, s: MakerSettings, refs = 0) {
   const model = choose(models?.image, s.imageModel)
-  return model && { model, aspect: oneOf(model.aspects, s.imageAspect), count: s.count }
+  if (!model) return undefined
+  const from = Math.min(refs, model.refs ?? 0)
+  const qualities = model.qualities ?? []
+  const quality = qualities.length ? oneOf(qualities.map((q) => q.id), s.quality, model.quality ?? "") : undefined
+  return {
+    model,
+    aspect: from && s.imageAspect === SAME ? SAME : oneOf(model.aspects, s.imageAspect),
+    count: s.count,
+    quality,
+    from,
+    /** for each image made */
+    credits: (qualities.find((q) => q.id === quality)?.credits ?? model.credits) + from * (model.refCredits ?? 0),
+  }
+}
+
+/** The model to go on with once there are images to work from: the one picked if it takes them, else the usual one that does. */
+export function modelFor<T extends { id: string; default?: boolean }>(list: T[] | undefined, id: string, takes: (m: T) => boolean): string {
+  const now = choose(list, id)
+  if (now && takes(now)) return id
+  const able = list?.filter(takes) ?? []
+  return (able.find((m) => m.default) ?? able[0])?.id ?? id
 }
 
 const rateOf = (m: VideoModel, resolution: string, sound: boolean) => (sound ? m.audioCreditsPerSecond : m.creditsPerSecond)[resolution] ?? m.creditsPerSecond[resolution] ?? 0
@@ -99,10 +126,10 @@ export function pickChat(model: ChatModel | undefined, s: MakerSettings): ChatOp
 }
 
 /** Credits a generation would cost; undefined for chat, which is charged by its length. */
-export function costOf(kind: StudioKind, models: Models | null, s: MakerSettings, prompt: string, left?: number): number | undefined {
+export function costOf(kind: StudioKind, models: Models | null, s: MakerSettings, prompt: string, left?: number, refs = 0): number | undefined {
   if (kind === "image") {
-    const p = pickImage(models, s)
-    return p && p.model.credits * p.count
+    const p = pickImage(models, s, refs)
+    return p && p.credits * p.count
   }
   if (kind === "video") {
     const p = pickVideo(models, s, left)

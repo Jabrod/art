@@ -43,9 +43,15 @@ export interface ImageModel {
   id: string
   label: string
   vendor: string
+  /** for one image at its usual quality */
   credits: number
   aspects: string[]
   default?: boolean
+  quality?: string
+  qualities?: { id: string; credits: number }[]
+  /** how many images it can work from, and what each adds */
+  refs?: number
+  refCredits?: number
 }
 
 export interface VideoModel {
@@ -60,6 +66,8 @@ export interface VideoModel {
   creditsPerSecond: Record<string, number>
   audioCreditsPerSecond: Record<string, number>
   default?: boolean
+  /** 1 = it can start from an image; 2 = and end on one */
+  frames?: 1 | 2
 }
 
 export interface VoiceModel {
@@ -99,7 +107,7 @@ export interface ChatOptions {
 }
 
 /** What a chat message can carry besides words. The studio shows a control only for what the API says it takes. */
-export type ChatFeature = "files" | "skills" | "search" | "edit" | "tools" | "apps" | "transcribe" | "browser" | "computer" | "memory"
+export type ChatFeature = "files" | "skills" | "search" | "edit" | "tools" | "apps" | "transcribe" | "browser" | "computer" | "memory" | "library"
 
 /** The text of a document, or a picture from the Library. */
 export type ChatFile = { kind: "text"; name: string; text?: string; /** only the first part of it */ cut?: boolean } | { kind: "image"; name: string; assetId?: string; url?: string }
@@ -216,14 +224,31 @@ export interface Models {
   image: ImageModel[]
   video: VideoModel[]
   voice: VoiceModel[]
+  /** credits for each edit. Absent = this server has none. */
+  tools?: Record<EditTool, number>
+}
+
+export type EditTool = "fill" | "erase" | "cutout" | "expand" | "upscale"
+export interface EditRequest {
+  tool: EditTool
+  image: string
+  prompt?: string
+  /** PNG as base64, white where it may change */
+  mask?: string
+  /** how much to add on each side, as a part of the width or height */
+  sides?: { top: number; right: number; bottom: number; left: number }
 }
 
 export interface ImageRequest {
   boardId?: string | null
   prompt: string
   model: string
-  aspect: string
+  /** left out = the shape of the image it works from */
+  aspect?: string
   count?: number
+  quality?: string
+  /** ids of the images to work from */
+  from?: string[]
 }
 export interface SpeechRequest {
   boardId?: string | null
@@ -236,9 +261,13 @@ export interface VideoRequest {
   prompt: string
   model: string
   seconds: number
-  aspect: string
+  /** left out when it starts on an image, which it takes its shape from */
+  aspect?: string
   resolution: string
   audio: boolean
+  /** ids of the images it starts and ends on */
+  start?: string
+  end?: string
 }
 
 export type Credits = { used: number; limit: number; left: number }
@@ -252,6 +281,36 @@ export interface LibraryAsset extends AssetRef {
   model?: string
   boardId?: string
   createdAt: string
+  /** a small copy, for walls of them */
+  thumb?: string
+  /** the image it was made from, and the edit */
+  from?: string
+  tool?: string
+  favourite?: boolean
+  folder?: string
+  /** in the bin since then */
+  deletedAt?: string
+}
+
+export interface AssetFilter {
+  q?: string
+  folder?: string
+  favourite?: boolean
+  uploads?: boolean
+  oldest?: boolean
+  bin?: boolean
+}
+export interface AssetChange {
+  name?: string
+  favourite?: boolean
+  /** null takes them out of their folder */
+  folder?: string | null
+  deleted?: boolean
+}
+export interface Folder {
+  name: string
+  files: number
+  cover?: string
 }
 
 export interface Chat {
@@ -310,7 +369,15 @@ export interface BoardStore {
   generateSpeech(req: SpeechRequest): Promise<{ asset: AssetRef; credits: Credits }>
   startVideo(req: VideoRequest): Promise<{ job: string; credits: Credits }>
   videoStatus(job: string, boardId: string | null, prompt?: string): Promise<VideoStatus>
-  listAssets(kind?: MediaKind, before?: string): Promise<LibraryAsset[]>
+  listAssets(kind?: MediaKind, before?: string, filter?: AssetFilter): Promise<LibraryAsset[]>
+  changeAssets(ids: string[], change: AssetChange): Promise<LibraryAsset[]>
+  /** For good. Only files in the bin. */
+  removeAssets(ids: string[]): Promise<string[]>
+  listFolders(): Promise<Folder[]>
+  /** Copies an image or a clip from the web into the Library. */
+  importLink(url: string): Promise<LibraryAsset>
+  editImage(req: EditRequest): Promise<{ asset: LibraryAsset; credits: Credits }>
+  improvePrompt(text: string, kind: "image" | "video"): Promise<{ prompt: string; credits: Credits }>
   listChats(opts?: { q?: string; boardId?: string }): Promise<Chat[]>
   createChat(opts: { model?: string; boardId?: string | null; title?: string }): Promise<Chat>
   getChat(id: string): Promise<{ chat: Chat; messages: ChatMessage[] }>

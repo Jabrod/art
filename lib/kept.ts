@@ -16,6 +16,11 @@ export const keep = <T,>(key: string, value: T) => {
 }
 export const drop = (key: string) => memory.delete(key)
 
+/** Changes every kept list whose name starts so. */
+export const revise = <T,>(prefix: string, change: (value: T) => T) => {
+  for (const [key, value] of memory) if (key.startsWith(prefix)) memory.set(key, change(value as T))
+}
+
 type Change<T> = T | null | ((cur: T | null) => T | null)
 
 /** A list by name: what's kept, then what the server says. `null` until there is something to show. */

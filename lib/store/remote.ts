@@ -7,7 +7,7 @@ import { upload as blobUpload } from "@vercel/blob/client"
 import type { AssetRef, BoardDoc } from "@/lib/board"
 import { parseBoardDoc } from "@/lib/board"
 import { splitEvents } from "@/lib/chat-events"
-import { ArtError, type Board, type BoardStore, type BoardSummary, type Chat, type ChatMessage, type AppOffer, type AppRun, type Ask, type ChatEvent, type ConnectedApp, type LibraryAsset, type MarketSkill, type Me, type Memory, type Models, type SaveResult } from "./types"
+import { ArtError, type Board, type BoardStore, type BoardSummary, type Chat, type ChatMessage, type AppOffer, type AppRun, type Ask, type ChatEvent, type ConnectedApp, type Folder, type LibraryAsset, type MarketSkill, type Me, type Memory, type Models, type SaveResult } from "./types"
 
 const BASE = `${process.env.NEXT_PUBLIC_ART_API ?? ""}/api/art`
 
@@ -121,10 +121,17 @@ export const remoteStore: BoardStore = {
   startVideo: (req) => call("/generate/video", { method: "POST", json: req }),
   videoStatus: (job, boardId, prompt) =>
     call(`/generate/video/status?job=${encodeURIComponent(job)}&board=${encodeURIComponent(boardId ?? "")}&prompt=${encodeURIComponent((prompt ?? "").slice(0, 300))}`),
-  listAssets: async (kind, before) => {
+  changeAssets: async (ids, change) => (await call<{ assets: LibraryAsset[] }>("/assets", { method: "PATCH", json: { ids, ...change } })).assets,
+  removeAssets: async (ids) => (await call<{ removed: string[] }>("/assets", { method: "DELETE", json: { ids } })).removed,
+  listFolders: async () => (await call<{ folders: Folder[] }>("/assets/folders")).folders,
+  importLink: async (url) => (await call<{ asset: LibraryAsset }>("/assets/link", { method: "POST", json: { url } })).asset,
+  editImage: (req) => call("/generate/edit", { method: "POST", json: req }),
+  improvePrompt: (text, kind) => call("/generate/prompt", { method: "POST", json: { text, kind } }),
+  listAssets: async (kind, before, filter = {}) => {
     const q = new URLSearchParams()
     if (kind) q.set("kind", kind)
     if (before) q.set("before", before)
+    for (const [k, v] of Object.entries(filter)) if (v) q.set(k, v === true ? "1" : v)
     return (await call<{ assets: LibraryAsset[] }>(`/assets?${q}`)).assets
   },
   listChats: async (opts = {}) => {

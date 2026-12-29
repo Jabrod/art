@@ -95,6 +95,18 @@ export const localStore: BoardStore = {
   },
   videoStatus: async () => ({ status: "error", error: LOCAL_ONLY }),
   listAssets: async () => [],
+  changeAssets: async () => [],
+  removeAssets: async () => [],
+  listFolders: async () => [],
+  importLink: async () => {
+    throw new ArtError(LOCAL_ONLY, "local_mode")
+  },
+  editImage: async () => {
+    throw new ArtError(LOCAL_ONLY, "local_mode")
+  },
+  improvePrompt: async () => {
+    throw new ArtError(LOCAL_ONLY, "local_mode")
+  },
   listChats: async () => [],
   createChat: async () => {
     throw new ArtError("The assistant runs on art.jabrod.com with a Jabrod account. This studio is in local mode.", "local_mode")
