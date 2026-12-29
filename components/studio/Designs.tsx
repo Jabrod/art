@@ -4,18 +4,20 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, Play } from "lucide-react"
 import { pub } from "@/lib/app-state"
-import { inTab, pictureOf, TABS, type Design, type DesignTab } from "@/lib/designs"
+import { filmOf, inTab, pictureOf, TABS, type Design, type DesignTab } from "@/lib/designs"
 import { useReducedMotion } from "@/lib/motion"
 
 interface Props {
+  /** only this tab, with no others to choose */
+  only?: DesignTab
   picked?: string
   onPick: (d: Design) => void
   /** the card in front, as it changes */
   onFront: (picture: string) => void
 }
 
-export function Designs({ picked, onPick, onFront }: Props) {
-  const [tab, setTab] = useState<DesignTab>("Featured")
+export function Designs({ only, picked, onPick, onFront }: Props) {
+  const [tab, setTab] = useState<DesignTab>(only ?? "Featured")
   const cards = inTab(tab)
   const row = useRef<HTMLDivElement>(null)
   const [front, setFront] = useState(Math.floor((cards.length - 1) / 2))
@@ -78,7 +80,7 @@ export function Designs({ picked, onPick, onFront }: Props) {
 
   return (
     <section aria-label="Ideas" className="relative">
-      <div role="tablist" aria-label="Ideas" className="flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:justify-center">
+      {!only && <div role="tablist" aria-label="Ideas" className="flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:justify-center">
         {TABS.map((t) => (
           <button
             key={t}
@@ -91,7 +93,7 @@ export function Designs({ picked, onPick, onFront }: Props) {
             {t}
           </button>
         ))}
-      </div>
+      </div>}
       <div className="group/row relative mt-3">
         <div
           ref={row}
@@ -119,9 +121,10 @@ export function Designs({ picked, onPick, onFront }: Props) {
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={pub(pictureOf(d))} alt="" draggable={false} decoding="async" className="h-full w-full object-cover" />
+                {d.film && i === front && !still && <Film src={pub(filmOf(d)!)} />}
                 <span className="absolute inset-0 bg-linear-to-t from-black/75 via-transparent via-45% to-transparent" />
                 <span className="absolute inset-0 bg-black" style={{ opacity: "calc(var(--far) * 0.45)" }} />
-                {d.tab === "Animate" && (
+                {d.film && !only && (
                   <span className="absolute left-4 top-4 grid size-8 place-items-center rounded-full bg-black/60 text-white">
                     <Play className="size-3.5 fill-current" />
                   </span>
@@ -146,4 +149,10 @@ export function Designs({ picked, onPick, onFront }: Props) {
       </div>
     </section>
   )
+}
+
+/** The clip of the card in front, over its first frame once it plays. */
+function Film({ src }: { src: string }) {
+  const [playing, setPlaying] = useState(false)
+  return <video src={src} muted loop autoPlay playsInline disablePictureInPicture tabIndex={-1} aria-hidden onPlaying={() => setPlaying(true)} className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${playing ? "" : "opacity-0"}`} />
 }

@@ -17,7 +17,7 @@ import { after, change, useNews } from "@/lib/library"
 import { useMaker } from "@/lib/maker"
 import { useMaterials } from "@/lib/materials"
 import { ratioOf } from "@/lib/picture"
-import { store, type LibraryAsset } from "@/lib/store"
+import { ArtError, store, type LibraryAsset } from "@/lib/store"
 import { plain } from "@/lib/places"
 import { useViewer } from "@/lib/viewer"
 import { again, complain, dismissWork, useWorking, work, type Work } from "@/lib/working"
@@ -88,8 +88,15 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
             toast(s.error, "error")
             loadMe()
           }
-        } catch {
-          // try again next tick
+        } catch (e) {
+          // a job the server no longer knows never ends; anything else is tried again next tick
+          if (!(e instanceof ArtError && e.code === "invalid_job")) continue
+          setJobs((cur) => {
+            const next = cur.filter((x) => x.job !== j.job)
+            writeJobs(next)
+            return next
+          })
+          toast(e.message, "error")
         }
       }
     }
@@ -145,15 +152,16 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
   const [design, setDesign] = useState<Design>()
   const [front, setFront] = useState<string>()
   const refs = useMaterials((s) => s.refs.length)
+  const given = kind === "image" ? refs : 0
   const pick = (d: Design) => {
-    if (d.tab === "Animate") return router.push(`/video?prompt=${encodeURIComponent(promptOf(d))}`)
+    if (d.film && kind === "image") return router.push(`/video?prompt=${encodeURIComponent(promptOf(d))}`)
     const { s, set: tune } = useMaker.getState()
     // the last card's place goes with it; one the person chose stays
     if (d.place) tune({ place: d.place })
-    else tune({ ...(design?.place && design.place === s.place && { place: "" }), ...(d.shape && !refs && { imageAspect: d.shape }) })
+    else if (kind === "image") tune({ ...(design?.place && design.place === s.place && { place: "" }), ...(d.shape && !refs && { imageAspect: d.shape }) })
     setDesign(d)
-    setPrompt(promptOf(d, refs))
-    const end = subjectOf(d, refs).length
+    setPrompt(promptOf(d, given))
+    const end = subjectOf(d, given).length
     requestAnimationFrame(() => {
       const box = inputRef.current
       box?.focus({ preventScroll: true })
@@ -162,8 +170,8 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
   }
   // an image added after the card was picked is the one to redraw
   useEffect(() => {
-    if (design) setPrompt((p) => (p === promptOf(design, refs ? 0 : 1) ? promptOf(design, refs) : p))
-  }, [design, refs])
+    if (design) setPrompt((p) => (p === promptOf(design, given ? 0 : 1) ? promptOf(design, given) : p))
+  }, [design, given])
 
   const reuse = useCallback((a: LibraryAsset) => {
     setPrompt(plain(a.prompt))
@@ -174,18 +182,20 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
   const onOpen = useCallback((a: LibraryAsset) => open(a, assets ?? []), [open, assets])
   const onFavourite = useCallback((a: LibraryAsset) => void change([a], { favourite: !a.favourite }), [])
 
+  const cards = kind !== "audio"
+
   return (
     <div className="relative h-full overflow-y-auto overflow-x-hidden scroll-thin" data-kind={kind}>
-      <Stage kind={kind} low wash={kind === "image" ? front : undefined} className={kind === "image" ? "h-[min(92vh,820px)]" : "h-[min(64vh,560px)]"} />
-      {kind === "image" && (
+      <Stage kind={kind} low wash={cards ? front : undefined} className={cards ? "h-[min(92vh,820px)]" : "h-[min(64vh,560px)]"} />
+      {cards && (
         <div className="relative mx-auto max-w-[1500px] pb-5 pt-5">
           <h1 className="sr-only">{KIND[kind].title}</h1>
-          <Designs picked={design && prompt.endsWith(`, ${design.look}.`) ? design.id : undefined} onPick={pick} onFront={setFront} />
+          <Designs only={kind === "video" ? "Animate" : undefined} picked={design && prompt.endsWith(`, ${design.look}.`) ? design.id : undefined} onPick={pick} onFront={setFront} />
         </div>
       )}
-      <div className={`relative mx-auto max-w-[1500px] px-4 pb-20 sm:px-8 ${kind === "image" ? "" : "pt-[clamp(72px,15vh,160px)]"}`}>
+      <div className={`relative mx-auto max-w-[1500px] px-4 pb-20 sm:px-8 ${cards ? "" : "pt-[clamp(72px,15vh,160px)]"}`}>
         <div className="mx-auto max-w-3xl">
-          {kind !== "image" && <h1 data-snow="title" className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>}
+          {!cards && <h1 data-snow="title" className="font-display pb-6 text-5xl sm:text-6xl">{KIND[kind].title}</h1>}
           <Composer kind={kind} value={prompt} onChange={setPrompt} onSubmit={generate} busy={busy} ideas inputRef={inputRef} />
         </div>
         <div className="relative z-[2] mt-12">

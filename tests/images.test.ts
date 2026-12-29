@@ -1,9 +1,10 @@
+import { existsSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { after } from "@/lib/library"
 import { costOf, DEFAULTS, modelFor, pickImage, SAME } from "@/lib/maker"
 import { cropTo, dragCrop, matrixOf, NO_LOOK, paintMatrix, ratioOf, sidesTo } from "@/lib/picture"
 import type { LibraryAsset, Models } from "@/lib/store"
-import { DESIGNS, inTab, promptOf, TABS } from "@/lib/designs"
+import { DESIGNS, filmOf, inTab, pictureOf, promptOf, TABS } from "@/lib/designs"
 import { nearestShape, placed, PLACES, plain } from "@/lib/places"
 import { family } from "@/lib/viewer"
 
@@ -48,6 +49,7 @@ describe("what an image is made with", () => {
     for (const t of TABS) expect(inTab(t).length).toBeGreaterThan(2)
     expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(DESIGNS.length)
     for (const d of DESIGNS) if (d.place) expect(PLACES[d.place]).toBeDefined()
+    for (const d of DESIGNS) for (const f of [pictureOf(d), filmOf(d)]) if (f) expect(existsSync(`public${f}`), f).toBe(true)
     const clay = DESIGNS.find((d) => d.id === "clay")!
     expect(promptOf(clay)).toMatch(/^A corgi/)
     expect(promptOf(clay, 1)).toMatch(/^The same image, as a handmade clay/)
