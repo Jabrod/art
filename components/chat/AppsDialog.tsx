@@ -9,7 +9,7 @@ import { usePresence } from "@/lib/motion"
 import { store, type ConnectedApp } from "@/lib/store"
 import { Close } from "@/components/ui/Close"
 
-const can = (a: ConnectedApp) => [a.reads && `Looks up ${a.reads}`, a.writes && `changes ${a.writes} with your yes`].filter(Boolean).join(", ")
+const can = (a: ConnectedApp) => (a.makes ? "Makes designs, saves changes with your yes" : [a.reads && `Looks up ${a.reads}`, a.writes && `changes ${a.writes} with your yes`].filter(Boolean).join(", "))
 
 export function AppsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { shown, leaving } = usePresence(open)

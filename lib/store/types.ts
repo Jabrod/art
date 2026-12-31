@@ -224,6 +224,8 @@ export interface ConnectedApp {
   url: string
   /** how many things it can look up, and how many it can change */
   reads: number
+  /** things it makes without asking first: new designs in Canva */
+  makes?: number
   writes: number
   /** its sign-in has run out */
   signIn?: boolean
