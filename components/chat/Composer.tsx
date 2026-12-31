@@ -17,6 +17,7 @@ import { store, type ChatOptions, type Models } from "@/lib/store"
 import { placed, placeOf, placesFor } from "@/lib/places"
 import { complain } from "@/lib/working"
 import { AddRefs, Frames, Refs } from "@/components/studio/Materials"
+import { AskMode } from "./AskMode"
 import { Typed } from "./Typed"
 import { OnMessage, PlusMenu, SkillSuggest, type Extras } from "./Attach"
 import { ModelPicker } from "@/components/ui/ModelPicker"
@@ -263,6 +264,7 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
           <div key={kind} className="fade flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             {more && <PlusMenu {...more} />}
             {kind === "chat" && chat && <ModelPicker kind="chat" models={models} value={chat.id} onChange={(id) => onChatModel?.(id)} chat={chat} options={options} onOptions={setOption} />}
+            {more && <AskMode apps={more.apps} small={compact || rows === 1} />}
             {kind === "image" && image && (
               <>
                 {slot && <AddRefs />}

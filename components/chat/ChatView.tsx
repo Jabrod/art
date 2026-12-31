@@ -7,12 +7,14 @@
  */
 import { createPortal } from "react-dom"
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AppWindow, ArrowDown, Clapperboard, FileText, Globe, Image as ImageIcon, List, Pencil, Plus, RefreshCw, SquareTerminal, Upload } from "lucide-react"
+import { AppWindow, ArrowDown, Clapperboard, FileText, Globe, Image as ImageIcon, List, Palette, Pencil, Plus, RefreshCw, SquareTerminal, Upload } from "lucide-react"
 import { BASE, useApp } from "@/lib/app-state"
 import { artifactsIn, gather, type Artifact } from "@/lib/artifacts"
 import { filesIn } from "@/lib/project"
 import type { AssetRef } from "@/lib/board"
 import { addressOf, pageOf, useBrowser } from "@/lib/browse"
+import { useDesign } from "@/lib/design-now"
+import { appsFor } from "@/lib/apps"
 import { Opening } from "@/components/chat/Opening"
 import { firstAssets, assetsKey, keepChat, keptChat, loadChat, useKept } from "@/lib/kept"
 import { beginWriting, endWriting, followWriting, tellWriting, writingIn } from "@/lib/writing"
@@ -55,6 +57,8 @@ const OVERVIEW_KEY = "jabrod-art:overview"
 const TERMINAL = "terminal"
 /** the tab with the picture being worked on */
 const PICTURE = "picture"
+/** the Canva design this chat works on */
+const DESIGN = "design"
 
 const editsKey = (chatId: string) => `jabrod-art:edits:${chatId}`
 const NONE: Making[] = []
@@ -134,7 +138,10 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const browser = useBrowser()
   const canBrowse = added.features.includes("browser")
   const openWeb = browser.open
+  const hasDesign = useRef(false)
   const showBrowser = useCallback((url?: string) => {
+    // Canva opens nowhere but in a tab of its own; the design of this chat has a picture here
+    if (url && /^https:\/\/([\w-]+\.)?canva\.(com|link)\//.test(url)) return hasDesign.current ? showTabRef.current(DESIGN) : void window.open(url, "_blank", "noopener")
     const id = openWeb(url)
     if (panelRef.current || window.innerWidth < 1024 || compact) setOpenArtifact(id)
     else morph(() => setOpenArtifact(id))
@@ -290,6 +297,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     const steps: LogStep[] = (m.steps ?? NO_STEPS).map((s) => {
       // the reply ended before this one did
       const now = live ? s : ended(s)
+      if (now.design) return { ...now, open: () => showTabRef.current(DESIGN) }
       return now.url && canBrowse ? { ...now, open: () => showBrowser(now.url) } : now
     })
     const own = artifactsOf(m)
@@ -360,12 +368,16 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const commands = useMemo(() => messages.flatMap((m) => (m.steps ?? NO_STEPS).filter((s) => s.tool === "run" && s.command).map((s) => (streaming && m.id === messages.at(-1)?.id ? s : ended(s)))), [messages, streaming])
   const inTerminal = openArtifact === TERMINAL
   const inPicture = openArtifact === PICTURE && picture !== null
+  const inDesign = openArtifact === DESIGN
+  const inCanva = useDesign(messages, inDesign)
+  hasDesign.current = inCanva.now !== null
   openRef.current = openArtifact
-  const shownArtifact = openArtifact && !webTab && !madeFile && !runningApp && !inTerminal && openArtifact !== PICTURE ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
+  const shownArtifact = openArtifact && !webTab && !madeFile && !runningApp && !inTerminal && !inDesign && openArtifact !== PICTURE ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
   if (shownArtifact && !tabbed.includes(shownArtifact.id)) setTabbed([...tabbed, shownArtifact.id])
   const tabs = [
     ...tabbed.flatMap((id): PanelTab[] => {
       if (id === PICTURE) return picture ? [{ id, title: picture.name || plain(picture.prompt) || "Picture", icon: ImageIcon }] : []
+      if (id === DESIGN) return inCanva.now ? [{ id, title: inCanva.version?.title || "Canva", icon: Palette, busy: Boolean(inCanva.now.doing) || inCanva.loading }] : []
       if (id === TERMINAL) return [{ id, title: "Terminal", icon: SquareTerminal, busy: commands.at(-1)?.state === "run" }]
       const a = artifacts.find((x) => x.id === id)
       const f = given.find((x) => `file.${x.id}` === id)
@@ -384,7 +396,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const closeTab = (id: string) => {
     const at = tabs.findIndex((t) => t.id === id)
     const next = tabs[at + 1] ?? tabs[at - 1]
-    const shown = id === (madeFile || runningApp || inTerminal || inPicture ? openArtifact : (webTab?.id ?? shownArtifact?.id))
+    const shown = id === (madeFile || runningApp || inTerminal || inPicture || inDesign ? openArtifact : (webTab?.id ?? shownArtifact?.id))
     const drop = () => {
       if (shown) setOpenArtifact(next?.id ?? null)
       // with the last tab gone, the overview takes its place
@@ -399,7 +411,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const lastTab = useRef<string | null>(null)
   if (openArtifact) lastTab.current = openArtifact
   const showable = given.findLast((f) => lookOf(f.name))
-  const canPanel = canBrowse || Boolean(picture) || artifacts.length > 0 || Boolean(showable)
+  const canPanel = canBrowse || inCanva.now !== null || Boolean(picture) || artifacts.length > 0 || Boolean(showable)
   const togglePanel = () => {
     if (openArtifact) return closeArtifact()
     const back = tabs.find((t) => t.id === lastTab.current || lastTab.current?.startsWith(`${t.id}/`)) ? lastTab.current : (tabs.at(-1)?.id ?? artifacts.findLast((a) => a.view)?.id ?? artifacts.at(-1)?.id)
@@ -444,6 +456,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const views: View[] = [
     { id: "overview", label: "Overview", icon: List, on: sheet || (wantsOverview && !openArtifact), open: toggleOverview },
     ...(canBrowse ? [{ id: "browser", label: "Browser", icon: Globe, count: browser.tabs.length, on: Boolean(webTab), open: () => (browser.tabs.length ? (setSheet(false), openArtifact || window.innerWidth < 1024 ? setOpenArtifact(browser.tabs.at(-1)!.id) : morph(() => setOpenArtifact(browser.tabs.at(-1)!.id))) : showBrowser()) }] : []),
+    ...(inCanva.now ? [{ id: DESIGN, label: "Canva", icon: Palette, on: inDesign, open: () => showTab(DESIGN) }] : []),
     ...(commands.length || extras.features.includes("computer") ? [{ id: TERMINAL, label: "Terminal", icon: SquareTerminal, count: commands.length, on: inTerminal, open: () => showTab(TERMINAL) }] : []),
     ...outputs,
   ]
@@ -565,6 +578,11 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
           shownTerminal = true
           setTimeout(() => !openRef.current && showTabRef.current(TERMINAL))
         }
+        // the design it works on in Canva is beside the chat from the first step, until it is put away
+        if ("step" in e && e.step.design && !shownDesign && !compact && window.innerWidth >= 1024) {
+          shownDesign = true
+          setTimeout(() => showTabRef.current(DESIGN))
+        }
         // a finished file opens beside the chat when there is room, a PDF before anything else
         if ("made" in e && lookOf(e.made.name) && !compact && window.innerWidth >= 1024 && (!shownMade || /\.pdf$/i.test(e.made.name))) {
           shownMade = true
@@ -582,6 +600,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       }
       let shownMade = false
       let shownTerminal = false
+      let shownDesign = false
       let saved = false
       try {
         if (!id) {
@@ -601,7 +620,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
             ...pickChat(chatModels.find((m) => m.id === model), useMaker.getState().s),
             ...extra,
             media: mediaHere(id),
-            ...(on ? { go: true, apps: extras.apps.map((a) => a.id) } : instead ? { skills: undefined, replace: instead.saved ?? instead.id } : { files }),
+            ...(on ? { go: true, ...appsFor(extras.apps) } : instead ? { skills: undefined, replace: instead.saved ?? instead.id } : { files }),
           },
           {
             saved: (sid) => {
@@ -826,7 +845,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
 
   const toggles = (big?: boolean) => <Toggles big={big} views={empty ? undefined : views} panel={Boolean(openArtifact)} onPanel={canPanel ? togglePanel : undefined} />
 
-  const panelEl = openId && (browser.tabs.some((t) => t.id === openId) || madeFile || runningApp || inPicture || openId === TERMINAL || artifacts.length > 0) ? (
+  const panelEl = openId && (browser.tabs.some((t) => t.id === openId) || madeFile || runningApp || inPicture || (openId === DESIGN && inCanva.now) || openId === TERMINAL || artifacts.length > 0) ? (
     <ArtifactPanel
       tabs={tabs}
       onCloseTab={closeTab}
@@ -850,6 +869,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
             }
           : undefined
       }
+      design={openId === DESIGN && inCanva.now ? inCanva : undefined}
       terminal={openId === TERMINAL ? commands : undefined}
       onRun={onRun}
       artifacts={artifacts}

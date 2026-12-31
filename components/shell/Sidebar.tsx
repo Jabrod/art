@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AudioLines, Clapperboard, Image as ImageIcon, Library, LayoutGrid, Plus, Scissors, PanelLeftClose, PanelLeftOpen, Pencil, Search, Trash2 } from "lucide-react"
+import { AudioLines, Clapperboard, Image as ImageIcon, Library, LayoutGrid, Plus, PanelLeftClose, PanelLeftOpen, Pencil, Search, Trash2 } from "lucide-react"
 import { chatLink, goToChat } from "@/lib/go"
 import { useApp } from "@/lib/app-state"
 import { InstallButton } from "./InstallButton"
@@ -23,7 +23,6 @@ const NAV: { href: string; label: string; icon: typeof ImageIcon }[] = [
   { href: "/video", label: "Videos", icon: Clapperboard },
   { href: "/voice", label: "Voice", icon: AudioLines },
   { href: "/boards", label: "Boards", icon: LayoutGrid },
-  { href: "/editor", label: "Editor", icon: Scissors },
   { href: "/library", label: "Library", icon: Library },
 ]
 

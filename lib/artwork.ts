@@ -1,7 +1,7 @@
 /**
  * What moves behind the home, studio and sign-in screens. The pictures are what the Studio's own
  * models made, each with the prompt that made it (Jabrod's showcase, also on art.jabrod.com). The
- * film is cut from Jabrod's own JBD film. The wave is the loudness of a voiceover a Studio voice
+ * film is a clip from the Videos page's cards (lib/designs.ts, "drone"), cut wide. The wave is the loudness of a voiceover a Studio voice
  * spoke, with its words. Only add real output here, with its real prompt and model.
  */
 import type { StudioKind } from "@/lib/kinds"
@@ -35,6 +35,6 @@ const WELCOME = [
 export const SCENES: Record<StudioKind, Scene[]> = {
   chat: [monsoon],
   image: [cyclist, teacup],
-  video: [{ src: "/art/editor.webp", film: "/art/editor.mp4", prompt: "JBD, the video editor by Jabrod", model: "Open the Editor", href: "/editor" }],
+  video: [{ src: "/art/drone.webp", film: "/art/drone.mp4", prompt: "A winding mountain road after snowfall at sunrise", model: "Google Veo" }],
   audio: [{ src: desk.src, wave: WELCOME, prompt: "Welcome to Jabrod Art Studio.", model: "Gemini 3.8 Flash TTS" }],
 }

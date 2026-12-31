@@ -136,7 +136,7 @@ export function Toggles({ views, panel, onPanel, big }: { views?: View[]; panel:
 }
 
 /** A menu under its button: a press elsewhere or Escape closes it. */
-function useMenu(open: boolean, setOpen: (open: boolean) => void) {
+export function useMenu(open: boolean, setOpen: (open: boolean) => void) {
   const box = useRef<HTMLDivElement>(null)
   const menu = usePresence(open)
   useEffect(() => {

@@ -3,7 +3,7 @@
 /** The files, skills, search and apps of the message being written. */
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useApp } from "@/lib/app-state"
-import { appsOn, useApps } from "@/lib/apps"
+import { appsFor, appsOn, useApps } from "@/lib/apps"
 import { FILE_LIMITS, readFile } from "@/lib/attach"
 import { ready, SKILL_LIMITS, type Skill } from "@/lib/skills"
 import { partText, type Part } from "@/lib/pick"
@@ -120,7 +120,7 @@ export function useExtras(vision: boolean | undefined, model: string | undefined
       ...(files.length && { files }),
       ...(skills.length && { skills: skills.map(({ name, text }) => ({ name, text: text! })) }),
       ...(search && { search }),
-      ...(on.length && { apps: on.map((a) => a.id) }),
+      ...appsFor(on),
     }
   }
   const clear = () => {

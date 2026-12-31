@@ -7,9 +7,7 @@
  */
 import { memo, useMemo, useRef } from "react"
 import { Handle, NodeResizer, Position, type NodeProps } from "@xyflow/react"
-import { Scissors } from "lucide-react"
-import { editorHref } from "@/lib/editor"
-import { AlertTriangle, ArrowRight, AudioLines, Clapperboard, Download, FileDown, Image as ImageIcon, Loader2, NotebookPen, Play, Sparkles, Upload } from "lucide-react"
+import { AlertTriangle, ArrowRight, AudioLines, Clapperboard, Download, FileDown, Image as ImageIcon, Loader2, NotebookPen, Sparkles, Upload } from "lucide-react"
 import { incomingMedia, type NodeKind } from "@/lib/board"
 import { runNode, replaceWithFile } from "@/lib/generate"
 import { downloadAsset, useAssetUrl } from "@/lib/media"
@@ -191,10 +189,7 @@ export const VideoNode = memo(function VideoNode({ id, data, selected }: NodePro
       minH={200}
       right={
         data.asset && (
-          <>
-            {!data.asset.url.startsWith("idb:") && <IconAction label="Open in Editor" onClick={() => window.location.assign(editorHref(data.asset!))} icon={Scissors} />}
-            <IconAction label="Download" onClick={() => downloadAsset(data.asset!)} icon={Download} />
-          </>
+          <IconAction label="Download" onClick={() => downloadAsset(data.asset!)} icon={Download} />
         )
       }
     >
@@ -256,9 +251,6 @@ export const ExportNode = memo(function ExportNode({ id, selected }: NodeProps<F
         <button disabled={media.length === 0} onClick={() => media.forEach((m, i) => setTimeout(() => downloadAsset(m), i * 400))} className="nodrag btn-ghost !h-8 w-full !text-[12px]">
           <Download className="size-3.5" /> Download all ({media.length})
         </button>
-        <a href="/studio/editor" className="nodrag inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-act text-[12px] font-semibold text-on transition-colors hover:bg-act-hi" title="Open the Editor, then Open from Library to bring these files in">
-          <Play className="size-3.5" /> Edit in the Editor
-        </a>
       </div>
     </Frame>
   )

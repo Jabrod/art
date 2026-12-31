@@ -118,6 +118,8 @@ export interface MessageExtras extends ChatOptions {
   search?: boolean
   /** ids of the connected apps it may use */
   apps?: string[]
+  /** those of them that may change things without asking */
+  goAhead?: string[]
   /** An earlier message of the person's that this one takes the place of, with all that followed. Files and skills left out stay as they were. */
   replace?: string
   /** ids of what was made on the page itself in this chat, oldest first */
@@ -153,6 +155,8 @@ export interface Step {
   removed?: number
   /** how much of the reply was written when it began */
   at?: number
+  /** a design in the person's Canva. `draft`: it has changes that aren't saved yet. No id: it is being made */
+  design?: { id?: string; draft?: string }
   /** a session: what it did, and the chat it is kept in */
   steps?: Step[]
   chat?: string
@@ -414,6 +418,8 @@ export interface BoardStore {
   sendMessage(chatId: string, content: string, model: string, onDelta: (text: string) => void, signal?: AbortSignal, options?: MessageExtras, on?: { saved?: (id: string) => void; event?: (e: ChatEvent) => void }): Promise<{ title: string; reply?: ChatMessage }>
   /** Answers what the assistant asked to do in an app. */
   answerAsk(chatId: string, askId: string, allow: boolean): Promise<Ask>
+  /** How a design in the person's Canva looks now. `image` is a data: address. */
+  designNow(id: string, draft?: string, page?: number): Promise<{ image: string; title?: string; pages?: number }>
   /** Starts an app of the assistant's again. */
   startApp(chatId: string, app: string): Promise<AppRun>
   listApps(): Promise<{ apps: ConnectedApp[]; offers: AppOffer[] }>

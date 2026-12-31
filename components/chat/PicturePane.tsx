@@ -2,11 +2,11 @@
 
 /** A picture of this chat, large beside it, with the tools that change it. Each change is a new version. */
 import { useEffect, useState } from "react"
-import { Brush, ChevronLeft, ChevronRight, Columns2, Download, Ellipsis, Eraser, Link2, Loader2, MessageCircle, Palette, Pencil, Scaling, SlidersHorizontal, Sparkles, SquareDashedMousePointer } from "lucide-react"
+import { Brush, ChevronLeft, ChevronRight, Columns2, Download, Ellipsis, Eraser, Link2, Loader2, MessageCircle, Pencil, Scaling, SlidersHorizontal, Sparkles, SquareDashedMousePointer } from "lucide-react"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { downloadAsset } from "@/lib/media"
 import { plain } from "@/lib/places"
-import { copyLink, toCanva } from "@/lib/share"
+import { copyLink } from "@/lib/share"
 import { store, type EditRequest, type LibraryAsset } from "@/lib/store"
 import { useViewer } from "@/lib/viewer"
 import { useWorking, work } from "@/lib/working"
@@ -96,7 +96,6 @@ export function PicturePane({ asset, trail, onShow, onMade }: Props) {
               {size.w > 0 && <span className="shrink-0 text-[var(--faint)] @max-lg:hidden">{size.w} × {size.h}</span>}
             </div>
             {comparable && <Tap icon={Columns2} label="Compare" on={comparing} onClick={() => setComparing((c) => !c)} />}
-            <Tap icon={Palette} label="Open in Canva" onClick={() => toCanva(asset)} />
             <Tap icon={Link2} label="Copy link" onClick={() => copyLink(asset)} />
             <Tap icon={Download} label="Download" onClick={() => downloadAsset(asset)} />
             <Tap icon={Ellipsis} label="More" onClick={() => useViewer.getState().open(asset, trail)} />

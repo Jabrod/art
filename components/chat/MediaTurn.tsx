@@ -2,9 +2,8 @@
 
 /** One request for media in a chat, and what came back: big, with where it can go next. */
 import { memo } from "react"
-import { Download, Loader2, RotateCcw, Scissors } from "lucide-react"
+import { Download, Loader2, RotateCcw } from "lucide-react"
 import type { AssetRef } from "@/lib/board"
-import { editorHref } from "@/lib/editor"
 import { KIND } from "@/lib/kinds"
 import { downloadAsset } from "@/lib/media"
 import type { Making } from "@/lib/making"
@@ -54,11 +53,6 @@ export const MediaTurn = memo(function MediaTurn({ making: m, fresh, onRetry, on
                 </button>
               ) : (
                 <BoardPicker items={() => m.assets.map((asset, i) => ({ asset, prompt: i === 0 ? m.prompt : undefined }))} className="btn-ghost" />
-              )}
-              {single && !single.url.startsWith("idb:") && (
-                <a className="btn-ghost" href={editorHref(single)}>
-                  <Scissors className="size-3.5" /> Open in Editor
-                </a>
               )}
               <button className="icon-btn !size-9" onClick={() => m.assets.forEach((a, i) => setTimeout(() => downloadAsset(a), i * 400))} aria-label="Download" title="Download">
                 <Download className="size-4" />

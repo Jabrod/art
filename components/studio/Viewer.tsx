@@ -3,16 +3,15 @@
 /** A file, full screen, with everything that can be done to it. An edit makes a new file; the old one stays. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowUp, Brush, Eraser, MessageCircle, Pencil, Scaling, ChevronLeft, ChevronRight, Clapperboard, Columns2, Copy, Download, Expand as ExpandIcon, Film, Folder, Heart, ImageIcon, Images, Link2, Loader2, Palette, Scissors, SlidersHorizontal, Sparkles, SquareDashedMousePointer, Trash2 } from "lucide-react"
+import { ArrowUp, Brush, Eraser, MessageCircle, Pencil, Scaling, ChevronLeft, ChevronRight, Clapperboard, Columns2, Copy, Download, Expand as ExpandIcon, Film, Folder, Heart, ImageIcon, Images, Link2, Loader2, SlidersHorizontal, Sparkles, SquareDashedMousePointer, Trash2 } from "lucide-react"
 import { creditLabel, useApp } from "@/lib/app-state"
-import { editorHref } from "@/lib/editor"
 import { change, uploadAll } from "@/lib/library"
 import { modelFor, pickImage, useMaker, videoLocked } from "@/lib/maker"
 import { addAssets, addFiles, useMaterials } from "@/lib/materials"
 import { downloadAsset, useAssetUrl } from "@/lib/media"
 import { usePresence } from "@/lib/motion"
 import { frameOf } from "@/lib/picture"
-import { copyImage, copyLink, toCanva } from "@/lib/share"
+import { copyImage, copyLink } from "@/lib/share"
 import { store, type EditRequest, type LibraryAsset } from "@/lib/store"
 import { plain } from "@/lib/places"
 import { useViewer } from "@/lib/viewer"
@@ -338,23 +337,14 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
               {picture && prices && <Row icon={ImageIcon} label="Use in a new image" onClick={() => (addAssets("refs", [asset]), go("/image"))} />}
               {asset.kind === "video" && !local && (
                 <>
-                  <a className={PANEL} href={editorHref(asset)}>
-                    <Scissors className="size-4 shrink-0" /> Trim and edit
-                  </a>
                   {prices && !videoLocked(credits) && <Row icon={Clapperboard} label="Continue the shot" disabled={grabbing} onClick={() => grab("go on")} />}
                   <Row icon={Film} label="Save this frame" disabled={grabbing} onClick={() => grab("keep")} />
                 </>
               )}
             </div>
             <div className="-mx-1 mt-2 border-t border-[var(--line)] pt-2">
-              {picture && !local && <Row icon={Palette} label="Open in Canva" onClick={() => toCanva(asset)} />}
               {picture && !local && <Row icon={Copy} label="Copy image" onClick={() => copyImage(asset)} />}
               {!local && <Row icon={Link2} label="Copy link" onClick={() => copyLink(asset)} />}
-              {picture && !local && (
-                <a className={PANEL} href={editorHref(asset)}>
-                  <Scissors className="size-4 shrink-0" /> Open in Editor
-                </a>
-              )}
               <BoardPicker items={() => [{ asset, prompt: text }]} className={PANEL} />
               {managed && (
                 <>

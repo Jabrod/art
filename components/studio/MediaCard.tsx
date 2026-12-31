@@ -1,8 +1,7 @@
 "use client"
 
 import { memo, useState } from "react"
-import { Download, Maximize2, Pencil, RotateCcw, Scissors } from "lucide-react"
-import { editorHref } from "@/lib/editor"
+import { Download, Maximize2, Pencil, RotateCcw } from "lucide-react"
 import type { AssetRef } from "@/lib/board"
 import { downloadAsset, useAssetUrl } from "@/lib/media"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
@@ -28,11 +27,6 @@ export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, onEdi
         <button className={ACTION} title="Use this prompt" aria-label="Use this prompt" onClick={() => onReuse(asset.prompt!)}>
           <RotateCcw className="size-4" />
         </button>
-      )}
-      {!asset.url.startsWith("idb:") && (
-        <a className={ACTION} title="Open in Editor" aria-label="Open in Editor" href={editorHref(asset)}>
-          <Scissors className="size-4" />
-        </a>
       )}
       <button className={ACTION} title="Download" aria-label="Download" onClick={() => downloadAsset(asset)}>
         <Download className="size-4" />

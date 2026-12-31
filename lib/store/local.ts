@@ -131,6 +131,9 @@ export const localStore: BoardStore = {
   disconnectApp: async () => {},
   memory: async () => ({ active: false, about: "", notes: [] }),
   changeMemory: async () => ({ active: false, about: "", notes: [] }),
+  designNow: async () => {
+    throw new ArtError("Canva needs a Jabrod account.", "local_mode")
+  },
   openPage: async () => {
     throw new ArtError("The browser needs a Jabrod account.", "local_mode")
   },

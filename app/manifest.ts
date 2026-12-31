@@ -10,7 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/studio",
     name: "Jabrod Art Studio",
     short_name: "Art Studio",
-    description: "Images, video and voice on one canvas, with a video editor built in. By Jabrod.",
+    description: "Chat, images, video and voice in one place. By Jabrod.",
     start_url: "/studio",
     scope: "/studio",
     display: "standalone",

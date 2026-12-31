@@ -1,6 +1,6 @@
 # Jabrod Art Studio
 
-Chat, images, video and voice in one place, with boards to arrange them on and an editor to finish them. This is the
+Chat, images, video and voice in one place, with boards to arrange them on. This is the
 studio behind [art.jabrod.com/studio](https://art.jabrod.com/studio), by [Jabrod](https://jabrod.com). Apache-2.0.
 
 ## What's in it
@@ -12,7 +12,8 @@ studio behind [art.jabrod.com/studio](https://art.jabrod.com/studio), by [Jabrod
 - **Images, Videos and Voice**: the same box on one kind, with everything you've made of it.
 - **Boards**: prompts, notes, images, videos and voice wired together on an endless canvas, with undo, autosave and
   keyboard shortcuts (P I V A N E add nodes; Ctrl+D duplicates).
-- **Editor**: the browser video editor. Opens files from the Library and saves exports back to it.
+- **Apps**: connect Canva, Notion and others, and ask for changes in the chat. A Canva design shows beside the chat after
+  every change, and is saved when you allow it.
 - **Library**: every file you've uploaded or made.
 
 ## Run it

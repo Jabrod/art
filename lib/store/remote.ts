@@ -176,6 +176,7 @@ export const remoteStore: BoardStore = {
   memory: () => call<Memory>("/memory"),
   changeMemory: (change) => call<Memory>("/memory", { method: "PATCH", json: change }),
   transcribe: (wav) => call("/transcribe", { method: "POST", body: wav, headers: { "content-type": "audio/wav" } }),
+  designNow: (id, draft, page) => call(`/apps/design?${new URLSearchParams({ id, ...(draft && { draft }), ...(page && { page: String(page) }) })}`),
   openPage: (url) => call(`/page?url=${encodeURIComponent(url)}`),
   listSkills: async () => (await call<{ skills: MarketSkill[] }>("/skills")).skills,
   skillText: async (id) => (await call<{ text: string }>(`/skills/${id.split("/").map(encodeURIComponent).join("/")}`)).text,

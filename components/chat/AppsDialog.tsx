@@ -2,18 +2,19 @@
 
 /** Connected apps: the person's own, the ones ready to connect, and any other by its address. */
 import { useEffect, useRef, useState } from "react"
-import { Blocks, Loader2, Plus, Trash2 } from "lucide-react"
+import { Loader2, Plus, Trash2 } from "lucide-react"
 import { useApp } from "@/lib/app-state"
 import { useApps } from "@/lib/apps"
 import { usePresence } from "@/lib/motion"
 import { store, type ConnectedApp } from "@/lib/store"
+import { AppMark } from "@/components/ui/AppMark"
 import { Close } from "@/components/ui/Close"
 
-const can = (a: ConnectedApp) => (a.makes ? "Makes designs, saves changes with your yes" : [a.reads && `Looks up ${a.reads}`, a.writes && `changes ${a.writes} with your yes`].filter(Boolean).join(", "))
+const can = (a: ConnectedApp, go: boolean) => (a.makes ? `Makes designs, ${go ? "saves changes" : "saves with your yes"}` : [a.reads && `Looks up ${a.reads}`, a.writes && `changes ${a.writes}${go ? "" : " with your yes"}`].filter(Boolean).join(", "))
 
 export function AppsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { shown, leaving } = usePresence(open)
-  const { apps, offers, off, load, toggle } = useApps()
+  const { apps, offers, off, go, load, toggle } = useApps()
   const toast = useApp((s) => s.toast)
   const [busy, setBusy] = useState<string | null>(null)
   const [own, setOwn] = useState<{ name: string; url: string; key: string } | null>(null)
@@ -90,10 +91,10 @@ export function AppsDialog({ open, onClose }: { open: boolean; onClose: () => vo
                   const on = !off.includes(a.id) && !a.signIn
                   return (
                     <li key={a.id} className="flex items-center gap-3 rounded-2xl bg-paper-2 p-3 shadow-[inset_0_0_0_1px_var(--line)]">
-                      <Mark name={a.name} />
+                      <AppMark name={a.name} url={a.url} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[15px] font-semibold">{a.name}</span>
-                        <span className="block text-[13px] text-[var(--muted)]">{a.signIn ? "Signed out" : can(a)}</span>
+                        <span className="block text-[13px] text-[var(--muted)]">{a.signIn ? "Signed out" : can(a, go.includes(a.id))}</span>
                       </span>
                       {a.signIn ? (
                         <button type="button" className="btn-primary !h-9" disabled={busy !== null} onClick={() => connect(a)}>Sign in</button>
@@ -127,7 +128,7 @@ export function AppsDialog({ open, onClose }: { open: boolean; onClose: () => vo
                 {ready.map((o) => (
                   <li key={o.url}>
                     <button type="button" disabled={busy !== null} onClick={() => connect(o)} className="flex h-full w-full items-center gap-3 rounded-2xl bg-paper-2 p-3 text-left shadow-[inset_0_0_0_1px_var(--line)] transition-[background-color,transform] hover:bg-paper-3 active:scale-[0.985] disabled:opacity-60">
-                      <Mark name={o.name} />
+                      <AppMark name={o.name} url={o.url} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[15px] font-semibold">{o.name}</span>
                         <span className="block text-[13px] text-[var(--muted)]">{o.line}</span>
@@ -165,8 +166,4 @@ export function AppsDialog({ open, onClose }: { open: boolean; onClose: () => vo
       </div>
     </div>
   )
-}
-
-function Mark({ name }: { name: string }) {
-  return <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue/15 text-[17px] font-semibold text-blue">{name[0]?.toUpperCase() ?? <Blocks className="size-5" />}</span>
 }
