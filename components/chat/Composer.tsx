@@ -6,7 +6,7 @@
  * the API's model list (lib/maker.ts).
  */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowUp, Bot, Clock, Gem, Layers, Loader2, Lock, Mic, Monitor, RectangleHorizontal, Send, Square, Undo2, Volume2, VolumeX, WandSparkles } from "lucide-react"
+import { ArrowUp, Clock, Gem, Layers, Loader2, Lock, Mic, Monitor, RectangleHorizontal, Send, Square, Undo2, Volume2, VolumeX, WandSparkles } from "lucide-react"
 import { creditLabel, useApp } from "@/lib/app-state"
 import { KIND, STUDIO_KINDS, type StudioKind } from "@/lib/kinds"
 import { costOf, pickChat, pickImage, pickVideo, pickVoice, SAME, useMaker, videoLocked, videoModelChange } from "@/lib/maker"
@@ -90,9 +90,7 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
   const options = pickChat(chat, s)
   const setOption = (change: ChatOptions) => chat && set({ chat: { ...s.chat, [chat.id]: { ...s.chat[chat.id], ...change } } })
   const locked = kind === "video" && videoLocked(credits)
-  // the assistant decides what it takes, so there is no price to show first
-  const assisted = (kind === "image" || kind === "video") && s.assistant && Boolean(models?.features?.includes("agent"))
-  const cost = assisted ? undefined : costOf(kind, models, s, value.trim(), credits?.left, refs.length)
+  const cost = costOf(kind, models, s, value.trim(), credits?.left, refs.length)
   const ready = kind === "chat" ? Boolean(chat) : kind === "image" ? Boolean(image) : kind === "video" ? Boolean(video) : Boolean(voice)
   const max = kind === "video" ? 2000 : kind === "chat" ? 40_000 : 4000
 
@@ -288,11 +286,6 @@ export function Composer({ kind, onKind, value, onChange, onSubmit, busy, onStop
                   </button>
                 )}
               </>
-            )}
-            {(kind === "image" || kind === "video") && models?.features?.includes("agent") && (
-              <button type="button" className={`chip ${s.assistant ? "chip-active" : ""}`} aria-pressed={s.assistant} title="Made by the assistant, with web search, its computer and your files" onClick={() => set({ assistant: !s.assistant })}>
-                <Bot className="size-3.5" /> Assistant
-              </button>
             )}
             {(kind === "image" || kind === "video") && models?.tools && value.trim().length > 2 && (
               <button type="button" className="chip pop" onClick={improve} disabled={improving} title={improved ? "Back to your words" : "Write this out as a fuller prompt"}>

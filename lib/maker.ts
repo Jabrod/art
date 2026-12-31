@@ -26,8 +26,6 @@ export interface MakerSettings {
   sound: boolean
   voiceModel: string
   voice: string
-  /** the assistant plans and makes images and clips, with everything it has */
-  assistant: boolean
   /** effort and thinking, by chat model */
   chat: Record<string, ChatOptions>
 }
@@ -36,7 +34,6 @@ export const DEFAULTS: MakerSettings = {
   imageModel: "", imageAspect: "1:1", quality: "", place: "", count: 1,
   videoModel: "", videoAspect: "16:9", seconds: 0, resolution: "720p", sound: false,
   voiceModel: "", voice: "",
-  assistant: false,
   chat: {},
 }
 

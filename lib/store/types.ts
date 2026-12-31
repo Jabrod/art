@@ -120,22 +120,10 @@ export interface MessageExtras extends ChatOptions {
   apps?: string[]
   /** An earlier message of the person's that this one takes the place of, with all that followed. Files and skills left out stay as they were. */
   replace?: string
-  /** What was picked on the Images or Videos page. */
-  want?: Want
   /** ids of what was made on the page itself in this chat, oldest first */
   media?: string[]
   /** Carry on with the last reply: no message of the person's goes with it. */
   go?: boolean
-}
-
-export interface Want {
-  kind: "image" | "video"
-  model?: string
-  aspect?: string
-  quality?: string
-  seconds?: number
-  resolution?: string
-  sound?: boolean
 }
 
 /** A clip that was still being made when the reply went on without it. */

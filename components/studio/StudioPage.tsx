@@ -12,7 +12,6 @@ import type { MediaKind } from "@/lib/board"
 import { useApp } from "@/lib/app-state"
 import { assetsKey, firstAssets, useKept } from "@/lib/kept"
 import { promptOf, subjectOf, type Design } from "@/lib/designs"
-import { asMessage, handOver } from "@/lib/handoff"
 import { KIND } from "@/lib/kinds"
 import { after, change, useNews } from "@/lib/library"
 import { useMaker } from "@/lib/maker"
@@ -113,10 +112,6 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
     const text = prompt.trim()
     const built = buildRequest(kind, models, text)
     if (!text || busy || !built) return
-    if (kind !== "audio" && useMaker.getState().s.assistant && models?.features?.includes("agent")) {
-      handOver(asMessage(text, built))
-      return router.push("/")
-    }
     const { request, aspect = "1:1" } = built
     if (request.kind !== "video") {
       // several can be made at once; the page is ready for the next one straight away

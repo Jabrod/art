@@ -26,7 +26,6 @@ import { MediaCard } from "@/components/studio/MediaCard"
 import { plain } from "@/lib/places"
 import { asLibrary, tell } from "@/lib/library"
 import { family, useViewer } from "@/lib/viewer"
-import { asMessage, takeOver, type Handoff } from "@/lib/handoff"
 import { ClipComing, useClips } from "./Clips"
 import { Stage } from "@/components/studio/Stage"
 import { AppsDialog } from "./AppsDialog"
@@ -498,10 +497,6 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     if (!text || kind === "chat" || starting) return
     const built = buildRequest(kind, models, text, boardId ?? null)
     if (!built) return
-    if (kind !== "audio" && settings.assistant && models?.features?.includes("agent")) {
-      setKind("chat")
-      return void send(text, undefined, undefined, asMessage(text, built))
-    }
     setStarting(true)
     setInput("")
     toEnd()
@@ -524,14 +519,14 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   }
 
   const send = useCallback(
-    async (textArg?: string, instead?: ChatMessage, on?: boolean, handed?: Handoff) => {
+    async (textArg?: string, instead?: ChatMessage, on?: boolean) => {
       const text = (textArg ?? input).trim()
       if (streaming) return
       const taken = on ? {} : take()
       if (!taken) return
       const { files: own, ...extra } = taken as NonNullable<ReturnType<typeof take>>
-      const open = !handed && about && !own?.some((f) => f.kind === "image" && f.assetId === about.id) ? [{ kind: "image" as const, name: about.name || "Picture", assetId: about.id, url: about.url }] : []
-      const going_ = [...open, ...(own ?? []), ...(handed?.files ?? [])]
+      const open = about && !own?.some((f) => f.kind === "image" && f.assetId === about.id) ? [{ kind: "image" as const, name: about.name || "Picture", assetId: about.id, url: about.url }] : []
+      const going_ = [...open, ...(own ?? [])]
       const files = going_.length ? going_ : undefined
       // a message sent again keeps the files and skills it had
       const going = instead ? instead.files : files
@@ -606,7 +601,6 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
             ...pickChat(chatModels.find((m) => m.id === model), useMaker.getState().s),
             ...extra,
             media: mediaHere(id),
-            want: handed?.want,
             ...(on ? { go: true, apps: extras.apps.map((a) => a.id) } : instead ? { skills: undefined, replace: instead.saved ?? instead.id } : { files }),
           },
           {
@@ -656,15 +650,6 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     },
     [input, about, extras.attached, take, clear, restore, streaming, chatId, model, boardId, compact, chatModels, ensureChat, upsertChat, onChatCreated, openFile, toast, loadMe, hold, toEnd],
   )
-
-  // asked for on the Images or Videos page
-  const sendRef = useRef(send)
-  sendRef.current = send
-  useEffect(() => {
-    if (initialId || compact || !model) return
-    const h = takeOver()
-    if (h) void sendRef.current(h.text, undefined, undefined, h)
-  }, [initialId, compact, model])
 
   const stop = () => (abortRef.current ? abortRef.current.abort() : chatId && writingIn(chatId)?.stop())
 
