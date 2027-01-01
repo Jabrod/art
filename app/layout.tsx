@@ -19,7 +19,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: EARLY }} />
+        {/* a module, so it runs at once instead of waiting for the styles */}
+        <script type="module" async dangerouslySetInnerHTML={{ __html: EARLY }} />
       </head>
       <body>{children}</body>
     </html>
