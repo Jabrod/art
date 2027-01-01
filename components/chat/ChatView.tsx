@@ -12,6 +12,7 @@ import { BASE, useApp } from "@/lib/app-state"
 import { artifactsIn, gather, type Artifact } from "@/lib/artifacts"
 import { filesIn } from "@/lib/project"
 import type { AssetRef } from "@/lib/board"
+import { inOrder } from "@/lib/tabs"
 import { addressOf, pageOf, useBrowser } from "@/lib/browse"
 import { useDesign } from "@/lib/design-now"
 import { appsFor } from "@/lib/apps"
@@ -111,6 +112,8 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   /** artifacts with a tab of their own in the panel */
   const [tabbed, setTabbed] = useState<string[]>([])
+  /** the tabs as the person dragged them */
+  const [tabOrder, setTabOrder] = useState<string[]>([])
   const [wantsOverview, setWantsOverview] = useState(() => {
     if (typeof window === "undefined") return false
     try {
@@ -374,7 +377,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   openRef.current = openArtifact
   const shownArtifact = openArtifact && !webTab && !madeFile && !runningApp && !inTerminal && !inDesign && openArtifact !== PICTURE ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
   if (shownArtifact && !tabbed.includes(shownArtifact.id)) setTabbed([...tabbed, shownArtifact.id])
-  const tabs = [
+  const tabs = inOrder<PanelTab>([
     ...tabbed.flatMap((id): PanelTab[] => {
       if (id === PICTURE) return picture ? [{ id, title: picture.name || plain(picture.prompt) || "Picture", icon: ImageIcon }] : []
       if (id === DESIGN) return inCanva.now ? [{ id, title: inCanva.version?.title || "Canva", icon: Palette, busy: Boolean(inCanva.now.doing) || inCanva.loading }] : []
@@ -386,7 +389,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       return a ? [{ id, title: a.title, view: a.view ?? "script", busy: !a.complete && streaming }] : f ? [{ id, title: f.name, icon: fileIcon(f.name) }] : []
     }),
     ...browser.tabs.map((t) => ({ id: t.id, title: pageOf(t)?.title || pageOf(t)?.url.replace(/^https:\/\/|\/$/g, "") || "New tab", busy: t.coming !== undefined })),
-  ]
+  ], tabOrder)
   const keepOverview = (on: boolean) => {
     setWantsOverview(on)
     try {
@@ -402,6 +405,8 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       // with the last tab gone, the overview takes its place
       if (shown && !next) keepOverview(true)
       setTabbed((all) => all.filter((x) => x !== id))
+      // opened again, it comes last like any other
+      setTabOrder((all) => all.filter((x) => x !== id))
       browser.close(id)
     }
     if (shown && !next && window.innerWidth >= 1024 && !compact) morph(drop)
@@ -849,6 +854,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     <ArtifactPanel
       tabs={tabs}
       onCloseTab={closeTab}
+      onOrder={setTabOrder}
       onNew={canBrowse ? () => showBrowser() : undefined}
       toggles={toggles()}
       browser={canBrowse ? browser : undefined}

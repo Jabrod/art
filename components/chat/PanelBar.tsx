@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { AppWindow, Check, Copy, Ellipsis, FileText, FolderCode, Globe, List, Loader2, PanelRight, Plus, Presentation, Shapes, SquareDashedMousePointer, SquareTerminal, Table2, Undo2, X } from "lucide-react"
 import type { ArtifactView } from "@/lib/artifacts"
 import { usePresence } from "@/lib/motion"
+import { useTabDrag } from "./useTabDrag"
 
 /** the top row of the chat, its panel and its overview, level with the sidebar's */
 export const TOP = "flex h-13 shrink-0 items-center gap-1 border-b border-[var(--line)] px-2.5"
@@ -22,8 +23,9 @@ export interface PanelTab {
   busy?: boolean
 }
 
-export function Tabs({ tabs, at, onOpen, onCloseTab, onNew }: { tabs: PanelTab[]; at: string; onOpen: (id: string) => void; onCloseTab: (id: string) => void; onNew?: () => void }) {
+export function Tabs({ tabs, at, onOpen, onCloseTab, onOrder, onNew }: { tabs: PanelTab[]; at: string; onOpen: (id: string) => void; onCloseTab: (id: string) => void; onOrder: (ids: string[]) => void; onNew?: () => void }) {
   const row = useRef<HTMLDivElement>(null)
+  const { onPointerDown, nudge } = useTabDrag(row, tabs.map((t) => t.id), onOrder)
   useEffect(() => {
     row.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" })
   }, [at, tabs.length])
@@ -33,11 +35,15 @@ export function Tabs({ tabs, at, onOpen, onCloseTab, onNew }: { tabs: PanelTab[]
         ref={row}
         role="tablist"
         aria-label="Open"
-        className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
+        className="relative flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
         onKeyDown={(e) => {
-          const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+          const by = ({ ArrowRight: 1, ArrowLeft: -1 } as const)[e.key as "ArrowRight"]
           if (!by) return
           e.preventDefault()
+          if (e.ctrlKey && e.shiftKey) {
+            nudge(at, by)
+            return void requestAnimationFrame(() => row.current?.querySelector<HTMLElement>("[aria-selected=true]")?.focus())
+          }
           const next = tabs[(tabs.findIndex((t) => t.id === at) + by + tabs.length) % tabs.length]
           onOpen(next.id)
           requestAnimationFrame(() => row.current?.querySelector<HTMLElement>("[aria-selected=true]")?.focus())
@@ -47,12 +53,12 @@ export function Tabs({ tabs, at, onOpen, onCloseTab, onNew }: { tabs: PanelTab[]
           const Icon = t.icon ?? (t.view ? VIEW_ICON[t.view] : Globe)
           const on = t.id === at
           return (
-            <div key={t.id} className={`group/tab relative flex h-8 w-44 min-w-24 shrink items-center rounded-lg transition-colors ${on ? "bg-ink/[0.13] text-ink" : "text-ink/70 hover:bg-ink/[0.07] hover:text-ink"}`} onAuxClick={(e) => e.button === 1 && onCloseTab(t.id)}>
-              <button type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} title={t.title} onClick={() => onOpen(t.id)} className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2.5 pr-8 text-left text-[13px] focus-visible:-outline-offset-2">
+            <div key={t.id} onPointerDown={onPointerDown} className={`tab group/tab relative flex h-8 w-44 min-w-24 shrink items-center rounded-lg transition-colors ${on ? "bg-ink/[0.13] text-ink" : "text-ink/70 hover:bg-ink/[0.07] hover:text-ink"}`} onAuxClick={(e) => e.button === 1 && onCloseTab(t.id)}>
+              <button type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} title={t.title} aria-keyshortcuts="Control+Shift+ArrowLeft Control+Shift+ArrowRight" onClick={() => onOpen(t.id)} className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2.5 text-left text-[13px] focus-visible:-outline-offset-2 ${on ? "pr-8" : "pr-2.5 group-focus-within/tab:pr-8 group-hover/tab:pr-8 pointer-coarse:pr-8"}`}>
                 {t.busy ? <Loader2 className="size-3.5 shrink-0 animate-spin" /> : <Icon className="size-3.5 shrink-0" />}
                 <span className="truncate">{t.title}</span>
               </button>
-              <button type="button" aria-label={`Close ${t.title}`} title="Close" onClick={() => onCloseTab(t.id)} className={`absolute right-1 grid size-6 place-items-center rounded-md transition-[opacity,background-color] hover:bg-ink/15 focus-visible:opacity-100 group-hover/tab:opacity-100 pointer-coarse:opacity-100 ${on ? "" : "opacity-0"}`}>
+              <button type="button" data-shut aria-label={`Close ${t.title}`} title="Close" onClick={() => onCloseTab(t.id)} className={`absolute right-1 grid size-6 place-items-center rounded-md transition-[opacity,background-color] hover:bg-ink/15 focus-visible:opacity-100 group-hover/tab:opacity-100 pointer-coarse:opacity-100 ${on ? "" : "opacity-0"}`}>
                 <X className="size-3.5" />
               </button>
             </div>

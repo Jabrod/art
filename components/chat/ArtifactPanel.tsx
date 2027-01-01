@@ -33,6 +33,7 @@ interface Props {
   onClose: () => void
   tabs: PanelTab[]
   onCloseTab: (id: string) => void
+  onOrder: (ids: string[]) => void
   /** opens an empty tab of the browser */
   onNew?: () => void
   /** the buttons that show and hide it */
@@ -72,7 +73,7 @@ const VIEWS = [
   { value: "code" as const, label: "Code" },
 ]
 
-export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onCloseTab, onNew, toggles, edits, onEdit, onFix, onRun, onPart, browser, made, app, picture, design, terminal, onWeb, overlay, leaving }: Props) {
+export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onCloseTab, onOrder, onNew, toggles, edits, onEdit, onFix, onRun, onPart, browser, made, app, picture, design, terminal, onWeb, overlay, leaving }: Props) {
   const a = artifacts.find((x) => x.id === openId || (x.files && openId.startsWith(`${x.id}/`))) ?? artifacts[artifacts.length - 1]
   const [tab, setTab] = useState<"preview" | "code">("preview")
   const [full, setFull] = useState(false)
@@ -115,7 +116,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onClos
   const top = (
     <div className={TOP}>
       {!full && !overlay && <Resizer name="panel" label="Panel width" side="left" min={320} onShut={onClose} className="max-lg:hidden" />}
-      <Tabs tabs={tabs} at={page || made || app || picture || design || terminal ? openId : (a?.id ?? "")} onOpen={onOpen} onCloseTab={onCloseTab} onNew={onNew} />
+      <Tabs tabs={tabs} at={page || made || app || picture || design || terminal ? openId : (a?.id ?? "")} onOpen={onOpen} onCloseTab={onCloseTab} onOrder={onOrder} onNew={onNew} />
       {!overlay && (
         <button className="icon-btn shrink-0 max-lg:hidden" onClick={() => morph(() => setFull((f) => !f))} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}>
           {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}

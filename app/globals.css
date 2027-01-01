@@ -641,3 +641,19 @@ input[type="range"] {
     scale: 1;
   }
 }
+
+/* A tab beside a chat that is being dragged to another place. */
+.tab {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.tab[data-held] {
+  z-index: 2;
+  background: color-mix(in srgb, var(--color-ink) 20%, var(--color-paper-2));
+  color: var(--color-ink);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+}
+html[data-dragging],
+html[data-dragging] * {
+  cursor: grabbing !important;
+}
