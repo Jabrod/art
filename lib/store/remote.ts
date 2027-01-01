@@ -7,6 +7,7 @@ import { upload as blobUpload } from "@vercel/blob/client"
 import type { AssetRef, BoardDoc } from "@/lib/board"
 import { parseBoardDoc } from "@/lib/board"
 import { splitEvents } from "@/lib/chat-events"
+import { early } from "@/lib/early"
 import { ArtError, type Board, type BoardStore, type BoardSummary, type Chat, type ChatMessage, type AppOffer, type AppRun, type Ask, type ChatEvent, type ConnectedApp, type Folder, type LibraryAsset, type MarketSkill, type Me, type Memory, type Models, type SaveResult } from "./types"
 
 const BASE = `${process.env.NEXT_PUBLIC_ART_API ?? ""}/api/art`
@@ -18,13 +19,13 @@ async function call<T>(path: string, init: RequestInit & { json?: unknown } = {}
   const { json, ...rest } = init
   let res: Response
   try {
-    res = await fetch(`${BASE}${path}`, {
+    res = await ((!init.method && early(path)) || fetch(`${BASE}${path}`, {
       credentials: "include",
       cache: "no-store",
       ...rest,
       headers: json === undefined ? rest.headers : { "content-type": "application/json", ...rest.headers },
       body: json === undefined ? rest.body : JSON.stringify(json),
-    })
+    }))
   } catch {
     throw new ArtError("Couldn't reach Jabrod. Check your connection and try again.", "network")
   }
@@ -143,6 +144,7 @@ export const remoteStore: BoardStore = {
     call(`/generate/video/status?job=${encodeURIComponent(job)}&board=${encodeURIComponent(boardId ?? "")}&prompt=${encodeURIComponent((prompt ?? "").slice(0, 300))}`),
   changeAssets: async (ids, change) => (await call<{ assets: LibraryAsset[] }>("/assets", { method: "PATCH", json: { ids, ...change } })).assets,
   removeAssets: async (ids) => (await call<{ removed: string[] }>("/assets", { method: "DELETE", json: { ids } })).removed,
+  keepPoster: async (id, picture) => void (await call(`/assets/poster?id=${id}`, { method: "POST", body: picture, headers: { "content-type": picture.type } })),
   listFolders: async () => (await call<{ folders: Folder[] }>("/assets/folders")).folders,
   importLink: async (url) => (await call<{ asset: LibraryAsset }>("/assets/link", { method: "POST", json: { url } })).asset,
   editImage: (req) => call("/generate/edit", { method: "POST", json: req }),

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next"
 import { GeistMono } from "geist/font/mono"
 import { GeistSans } from "geist/font/sans"
 import "@xyflow/react/dist/base.css"
+import { EARLY } from "@/lib/early"
 import "./globals.css"
 
 export const metadata: Metadata = {
@@ -17,6 +18,9 @@ export const viewport: Viewport = { themeColor: "#050506", colorScheme: "dark" }
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: EARLY }} />
+      </head>
       <body>{children}</body>
     </html>
   )

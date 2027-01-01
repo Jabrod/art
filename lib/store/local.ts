@@ -97,6 +97,7 @@ export const localStore: BoardStore = {
   listAssets: async () => [],
   changeAssets: async () => [],
   removeAssets: async () => [],
+  keepPoster: async () => undefined,
   listFolders: async () => [],
   importLink: async () => {
     throw new ArtError(LOCAL_ONLY, "local_mode")

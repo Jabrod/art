@@ -207,7 +207,7 @@ export function StudioPage({ kind }: { kind: MediaKind }) {
                 <Making key={j.job} prompt={j.prompt} ratio={ratioOf(j.aspect)} />
               ))}
               {pending.map((w) => (w.error ? <Failed key={w.id} work={w} /> : Array.from({ length: w.count }, (_, i) => <Making key={`${w.id}-${i}`} prompt={plain(w.prompt)} ratio={w.ratio} />)))}
-              {assets?.map((a) => <Tile key={a.id} asset={a} onOpen={onOpen} onReuse={reuse} onFavourite={managed ? onFavourite : undefined} develop={a.createdAt > opened} />)}
+              {assets?.map((a, i) => <Tile key={a.id} first={i < 6} asset={a} onOpen={onOpen} onReuse={reuse} onFavourite={managed ? onFavourite : undefined} develop={a.createdAt > opened} />)}
             </Rows>
           )}
           {assets === null && <Waiting />}

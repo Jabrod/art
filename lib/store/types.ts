@@ -1,4 +1,5 @@
 import type { AssetRef, BoardDoc, MediaKind } from "@/lib/board"
+import type { Copies } from "@/lib/picture-sources"
 
 /** A failure the studio shows to the person as it is (message is written for them). */
 export class ArtError extends Error {
@@ -297,14 +298,12 @@ export type Credits = { used: number; limit: number; left: number }
 export type VideoStatus = { status: "pending" } | { status: "done"; asset: AssetRef } | { status: "error"; error: string }
 
 /** A file in the Library (everything uploaded or generated). */
-export interface LibraryAsset extends AssetRef {
+export interface LibraryAsset extends AssetRef, Copies {
   source: "upload" | "generated"
   prompt?: string
   model?: string
   boardId?: string
   createdAt: string
-  /** a small copy, for walls of them */
-  thumb?: string
   /** the image it was made from, and the edit */
   from?: string
   tool?: string
@@ -398,6 +397,8 @@ export interface BoardStore {
   changeAssets(ids: string[], change: AssetChange): Promise<LibraryAsset[]>
   /** For good. Only files in the bin. */
   removeAssets(ids: string[]): Promise<string[]>
+  /** A clip's first frame, to show for it. Kept once. */
+  keepPoster(id: string, picture: Blob): Promise<void>
   listFolders(): Promise<Folder[]>
   /** Copies an image or a clip from the web into the Library. */
   importLink(url: string): Promise<LibraryAsset>

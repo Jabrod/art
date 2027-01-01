@@ -6,7 +6,7 @@ import { Menu, Plus } from "lucide-react"
 import { useApp } from "@/lib/app-state"
 import { chatLink } from "@/lib/go"
 import { startInstall } from "@/lib/install"
-import { assetsKey, keep } from "@/lib/kept"
+import { assetsKey, keep, kept } from "@/lib/kept"
 import { KIND, STUDIO_KINDS } from "@/lib/kinds"
 import { pollMaking } from "@/lib/making"
 import { loadSettings } from "@/lib/settings"
@@ -38,7 +38,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     loadChats()
     // Boards and the Library are ready before they're opened.
     const t = setTimeout(() => {
-      store.listAssets().then((a) => keep(assetsKey(), a)).catch(() => undefined)
+      if (!kept(assetsKey())) store.listAssets().then((a) => keep(assetsKey(), a)).catch(() => undefined)
       store.listBoards().then((b) => keep("boards", b)).catch(() => undefined)
     }, 1200)
     return () => clearTimeout(t)

@@ -14,6 +14,8 @@ import { frameOf } from "@/lib/picture"
 import { copyImage, copyLink } from "@/lib/share"
 import { store, type EditRequest, type LibraryAsset } from "@/lib/store"
 import { plain } from "@/lib/places"
+import { soft, sources } from "@/lib/picture-sources"
+import { GAP, useSlide, Wheel } from "@/lib/slide"
 import { useViewer } from "@/lib/viewer"
 import { complain, useWorking, work } from "@/lib/working"
 import { BoardPicker } from "@/components/ui/BoardPicker"
@@ -27,16 +29,26 @@ import { NAMES, own, saidOf, ToolPanel, type Tool } from "./tools/Tools"
 
 const PANEL = "row flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] text-ink/90 transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-45"
 
+/** What shows through a picture with no background. */
+const CLEAR = { background: "repeating-conic-gradient(#2a2a31 0 25%, #1d1d23 0 50%) 0 0 / 24px 24px" }
+/** The whole edge of the stage on a computer; on a phone, a button over the picture. */
+const ARROW = "group/arrow absolute top-1/2 grid h-full w-14 -translate-y-1/2 cursor-pointer place-items-center focus-visible:-outline-offset-4 disabled:invisible max-sm:h-24"
+const DISC = "grid size-11 place-items-center rounded-full bg-ink/10 text-ink transition-[background-color,transform] group-hover/arrow:bg-ink/20 group-active/arrow:scale-90 max-sm:bg-black/55"
+
 export function Viewer() {
   const { asset, list, trail, show, close } = useViewer()
   const { shown, leaving } = usePresence(asset)
   const box = useRef<HTMLDivElement>(null)
   const open = Boolean(asset)
+  /** the file that was slid to, which is on screen already */
+  const slid = useRef<string>(undefined)
+  const wheel = useRef(new Wheel())
+  const more = useRef<-1 | 0 | 1>(0)
 
   // Back closes it, as it would a page
   const pushed = useRef(false)
   useEffect(() => {
-    if (!open) return
+    if (!open) return void (slid.current = undefined)
     const back = document.activeElement as HTMLElement | null
     window.history.pushState(null, "", window.location.href)
     pushed.current = true
@@ -60,13 +72,12 @@ export function Viewer() {
   const before = at > 0 ? list[at - 1] : undefined
   return (
     <div ref={box} tabIndex={-1} data-leaving={leaving} role="dialog" aria-modal="true" aria-label={plain(shown.prompt) || shown.name || shown.kind} className="fade fixed inset-0 z-[80] flex flex-col bg-[#0a0a0c] outline-none md:flex-row">
-      <Open key={shown.id} asset={shown} trail={trail} show={show} close={close} next={next} before={before} root={box} leave={() => { pushed.current = false; close() }} />
-      {next?.kind === "image" && <link rel="prefetch" as="image" href={next.url} />}
+      <Open key={shown.id} asset={shown} trail={trail} show={show} slid={slid} wheel={wheel} more={more} close={close} next={next} before={before} root={box} leave={() => { pushed.current = false; close() }} />
     </div>
   )
 }
 
-function Open({ asset, trail, show, close, leave, next, before, root }: { asset: LibraryAsset; trail: LibraryAsset[]; show: (a: LibraryAsset) => void; close: () => void; /** closes on the way to another page */ leave: () => void; next?: LibraryAsset; before?: LibraryAsset; root: React.RefObject<HTMLDivElement | null> }) {
+function Open({ asset, trail, show, close, leave, next, before, root, slid, wheel, more }: { asset: LibraryAsset; trail: LibraryAsset[]; show: (a: LibraryAsset) => void; close: () => void; /** closes on the way to another page */ leave: () => void; next?: LibraryAsset; before?: LibraryAsset; root: React.RefObject<HTMLDivElement | null>; slid: React.RefObject<string | undefined>; wheel: React.RefObject<Wheel>; more: React.RefObject<-1 | 0 | 1> }) {
   const router = useRouter()
   const url = useAssetUrl(asset)
   const models = useApp((s) => s.models)
@@ -76,6 +87,8 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
   const busy = useWorking((w) => w.list.find((x) => x.from === asset.id && !x.error))
   const [area, setArea] = useState<HTMLDivElement | null>(null)
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const [arrived] = useState(slid.current === asset.id)
   const [tool, setTool] = useState<Tool | null>(null)
   const [comparing, setComparing] = useState(false)
   const [size, setSize] = useState({ w: asset.width ?? 0, h: asset.height ?? 0 })
@@ -102,7 +115,28 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
   const again = models?.image.find((m) => m.id === asset.model)
   const label = again?.label ?? models?.video.find((m) => m.id === asset.model)?.label
 
-  const step = useCallback((to?: LibraryAsset) => to && !tool && show(to), [tool, show])
+  const { track, go: slide } = useSlide({
+    area: stage,
+    before: Boolean(before),
+    next: Boolean(next),
+    off: Boolean(tool) || comparing,
+    wheel,
+    more,
+    onGo: (way) => {
+      const to = way < 0 ? before : next
+      if (!to) return
+      slid.current = to.id
+      show(to)
+    },
+  })
+  const hold = useCallback((el: HTMLDivElement | null) => {
+    track.current = el
+    setArea(el)
+  }, [track])
+  // the arrow that was pressed went with the last file
+  useEffect(() => {
+    if (arrived && document.activeElement === document.body) root.current?.focus({ preventScroll: true })
+  }, [arrived, root])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = /TEXTAREA|INPUT|SELECT/.test((e.target as Element).tagName)
@@ -111,8 +145,8 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
         if (tool) setTool(null)
         else if (comparing) setComparing(false)
         else close()
-      } else if (e.key === "ArrowRight" && !typing) step(next)
-      else if (e.key === "ArrowLeft" && !typing) step(before)
+      } else if (e.key === "ArrowRight" && !typing) slide(1)
+      else if (e.key === "ArrowLeft" && !typing) slide(-1)
       else if (e.key === "Tab" && root.current) {
         const all = [...root.current.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:not([hidden]), textarea, video")].filter((x) => x.offsetParent)
         const end = e.shiftKey ? all[0] : all[all.length - 1]
@@ -123,7 +157,7 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
     }
     document.addEventListener("keydown", key)
     return () => document.removeEventListener("keydown", key)
-  }, [tool, comparing, close, step, next, before, root])
+  }, [tool, comparing, close, slide, root])
 
   /** Starts an edit; its result takes this one's place on screen when it's ready. */
   const start = async (prompt: string, run: Parameters<typeof work>[0]["run"], at = ratio, count = 1) => {
@@ -219,19 +253,22 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
             </button>
           )}
         </div>
-        <div className="relative mx-3 mb-3 min-h-0 flex-1 sm:mx-14">
-          <div ref={setArea} className="absolute inset-0 grid place-items-center">
+        <div ref={setStage} className={`relative min-h-0 flex-1 touch-pan-y select-none overflow-hidden ${!tool && !comparing && (before || next) ? "cursor-grab data-held:cursor-grabbing data-held:*:pointer-events-none" : ""}`}>
+          <div ref={hold} className="absolute inset-x-3 bottom-3 top-0 grid place-items-center sm:inset-x-14">
+            {!tool && before && <Beside key={before.id} asset={before} way={-1} area={area} />}
+            {!tool && next && <Beside key={next.id} asset={next} way={1} area={area} />}
             {!own(tool) && url && (
-              <div ref={setFrame} className="sheet relative rounded-xl" style={{ width: box.w * scale, height: box.h * scale }}>
+              <div ref={setFrame} className={`relative col-start-1 row-start-1 rounded-xl ${arrived ? "" : "sheet"}`} style={{ width: box.w * scale, height: box.h * scale }}>
                 {picture ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={url}
+                    {...(url === asset.url ? sources(asset, `${Math.round(box.w * scale)}px`) : { src: url })}
                     alt={text || asset.name || ""}
                     draggable={false}
-                    decoding="async"
-                    onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-                    style={asset.tool === "cutout" ? { background: "repeating-conic-gradient(#2a2a31 0 25%, #1d1d23 0 50%) 0 0 / 24px 24px" } : asset.thumb ? { backgroundImage: `url("${asset.thumb}")` } : undefined}
+                    fetchPriority="high"
+                    decoding={arrived ? "sync" : "async"}
+                    onLoad={(e) => !asset.width && setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+                    style={asset.tool === "cutout" ? CLEAR : soft(asset, true)}
                     className="h-full w-full rounded-[inherit] bg-cover"
                   />
                 ) : (
@@ -250,11 +287,11 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
           </div>
           {!tool && (
             <>
-              <button type="button" disabled={!before} onClick={() => step(before)} aria-label="Previous" className="icon-btn !absolute -left-12 top-1/2 !size-10 -translate-y-1/2 disabled:invisible max-sm:left-0 max-sm:bg-black/55">
-                <ChevronLeft className="size-5" />
+              <button type="button" disabled={!before} onClick={() => slide(-1)} aria-label="Previous" title="Previous" className={`${ARROW} left-0`}>
+                <span className={DISC}><ChevronLeft className="size-5" /></span>
               </button>
-              <button type="button" disabled={!next} onClick={() => step(next)} aria-label="Next" className="icon-btn !absolute -right-12 top-1/2 !size-10 -translate-y-1/2 disabled:invisible max-sm:right-0 max-sm:bg-black/55">
-                <ChevronRight className="size-5" />
+              <button type="button" disabled={!next} onClick={() => slide(1)} aria-label="Next" title="Next" className={`${ARROW} right-0`}>
+                <span className={DISC}><ChevronRight className="size-5" /></span>
               </button>
             </>
           )}
@@ -290,7 +327,7 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
           />
         )}
         {!tool && (
-          <div className="fade">
+          <div className={arrived ? "" : "fade"}>
             {managed ? (
               <input value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} maxLength={120} aria-label="Name" className="-mx-2 w-[calc(100%+16px)] truncate rounded-lg border border-transparent bg-transparent px-2 py-1 text-[15px] font-medium transition-colors hover:border-[var(--line)] focus:border-blue max-sm:text-[16px]" />
             ) : (
@@ -359,6 +396,24 @@ function Open({ asset, trail, show, close, leave, next, before, root }: { asset:
         )}
       </aside>
     </>
+  )
+}
+
+/** The file before or after this one, waiting beside it. */
+function Beside({ asset, way, area }: { asset: LibraryAsset; way: -1 | 1; area: HTMLDivElement | null }) {
+  const url = useAssetUrl(asset)
+  const box = useFit(area, asset.width && asset.height ? asset.width / asset.height : asset.kind === "image" ? 1 : 16 / 9)
+  const scale = asset.kind === "image" && asset.width && box.w > asset.width * 2 ? (asset.width * 2) / box.w : 1
+  const from = asset.kind === "image" ? (url === asset.url ? sources(asset, `${Math.round(box.w * scale)}px`) : url ? { src: url } : undefined) : asset.thumb ? { src: asset.thumb } : undefined
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center" style={{ transform: `translateX(calc(${way} * (100% + ${GAP}px)))` }}>
+      <div className="overflow-hidden rounded-xl bg-paper-3" style={{ width: box.w * scale, height: box.h * scale }}>
+        {from && box.w > 0 && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img {...from} alt="" draggable={false} decoding="async" fetchPriority="low" style={asset.tool === "cutout" ? CLEAR : soft(asset, true)} className="h-full w-full" />
+        )}
+      </div>
+    </div>
   )
 }
 

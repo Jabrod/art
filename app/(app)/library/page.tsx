@@ -279,8 +279,8 @@ export default function LibraryPage() {
               q ? <p className="py-24 text-center text-[15px] text-[var(--muted)]">Nothing called that</p> : <Empty kind={tab === "all" ? "library" : tab} title={only.bin ? "The bin is empty" : "Nothing here yet"} />
             ) : (
               <Rows key={key} className="fade">
-                {assets.map((a) => (
-                  <Tile key={a.id} asset={a} onOpen={onOpen} onFavourite={managed && !only.bin ? onFavourite : undefined} onSelect={managed ? select : undefined} selected={picked.has(a.id)} selecting={chosen.length > 0} onDrag={managed ? onDrag : undefined} />
+                {assets.map((a, i) => (
+                  <Tile key={a.id} first={i < 12} asset={a} onOpen={onOpen} onFavourite={managed && !only.bin ? onFavourite : undefined} onSelect={managed ? select : undefined} selected={picked.has(a.id)} selecting={chosen.length > 0} onDrag={managed ? onDrag : undefined} />
                 ))}
               </Rows>
             )}

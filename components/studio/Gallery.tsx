@@ -4,6 +4,8 @@
 import { memo, useRef, useState } from "react"
 import { Check, Download, Heart, Play, RotateCcw } from "lucide-react"
 import { downloadAsset, fmtDuration, useAssetUrl } from "@/lib/media"
+import { keepPoster } from "@/lib/posters"
+import { soft } from "@/lib/picture-sources"
 import type { LibraryAsset } from "@/lib/store"
 import { plain } from "@/lib/places"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
@@ -25,6 +27,8 @@ export const Rows = ({ children, className = "", ...rest }: React.ComponentProps
 
 interface TileProps {
   asset: LibraryAsset
+  /** near the top of its page: loads before the rest */
+  first?: boolean
   develop?: boolean
   onOpen: (a: LibraryAsset) => void
   onReuse?: (a: LibraryAsset) => void
@@ -37,10 +41,12 @@ interface TileProps {
   onDrag?: (a: LibraryAsset, e: React.DragEvent) => void
 }
 
-export const Tile = memo(function Tile({ asset, develop, onOpen, onReuse, onFavourite, onSelect, selected, selecting, onDrag }: TileProps) {
+export const Tile = memo(function Tile({ asset, first, develop, onOpen, onReuse, onFavourite, onSelect, selected, selecting, onDrag }: TileProps) {
   const full = useAssetUrl(asset)
   const url = asset.thumb ?? full
   const [loaded, setLoaded] = useState(false)
+  /** a clip with a picture of its own loads once it is pointed at */
+  const [awake, setAwake] = useState(false)
   const [seen, setSeen] = useState<number>()
   const clip = useRef<HTMLVideoElement>(null)
   const hold = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -60,16 +66,21 @@ export const Tile = memo(function Tile({ asset, develop, onOpen, onReuse, onFavo
       data-selected={selected || undefined}
       draggable={Boolean(onDrag)}
       onDragStart={(e) => onDrag?.(asset, e)}
-      onPointerEnter={() => clip.current?.play().catch(() => undefined)}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "touch") return
+        setAwake(true)
+        clip.current?.play().catch(() => undefined)
+      }}
       onPointerLeave={() => {
         letGo()
+        setAwake(false)
         if (clip.current) {
           clip.current.pause()
           clip.current.currentTime = 0
         }
       }}
       className="group relative overflow-hidden rounded-2xl bg-paper-3 [content-visibility:auto]"
-      style={share(asset.kind === "audio" ? 1.7 : ratio)}
+      style={{ ...share(asset.kind === "audio" ? 1.7 : ratio), ...(asset.tool === "cutout" ? undefined : soft(asset)) }}
     >
       {asset.kind === "audio" ? (
         <div className="flex h-full flex-col justify-end gap-2 p-3" onClick={selecting ? press : undefined}>
@@ -98,12 +109,13 @@ export const Tile = memo(function Tile({ asset, develop, onOpen, onReuse, onFavo
           className={`absolute inset-0 select-none transition-transform duration-200 focus-visible:-outline-offset-4 ${selected ? "scale-[0.92] overflow-hidden rounded-xl" : ""}`}
         >
           {url &&
-            (asset.kind === "image" ? (
+            (asset.kind === "image" || asset.thumb ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={url}
                 alt=""
-                loading="lazy"
+                loading={first ? "eager" : "lazy"}
+                fetchPriority={first ? "high" : undefined}
                 decoding="async"
                 draggable={false}
                 ref={(el) => {
@@ -117,8 +129,9 @@ export const Tile = memo(function Tile({ asset, develop, onOpen, onReuse, onFavo
                 className={`h-full w-full object-cover ${develop ? "develop" : "arrive"}`}
               />
             ) : (
-              <video ref={clip} src={`${full}#t=0.05`} muted loop playsInline preload="metadata" onLoadedMetadata={(e) => !asset.width && setSeen(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)} className={`h-full w-full object-cover ${develop ? "develop" : ""}`} />
+              <video ref={clip} src={`${full}#t=0.05`} crossOrigin="anonymous" muted loop playsInline preload="metadata" onLoadedData={(e) => keepPoster(asset, e.currentTarget)} onLoadedMetadata={(e) => !asset.width && setSeen(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)} className={`h-full w-full object-cover ${develop ? "develop" : ""}`} />
             ))}
+          {asset.kind === "video" && asset.thumb && awake && full && <video ref={clip} src={full} muted loop playsInline autoPlay className="absolute inset-0 h-full w-full object-cover" />}
         </button>
       )}
       {asset.kind === "video" && (

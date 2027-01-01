@@ -4,11 +4,12 @@ import { memo, useState } from "react"
 import { Download, Maximize2, Pencil, RotateCcw } from "lucide-react"
 import type { AssetRef } from "@/lib/board"
 import { downloadAsset, useAssetUrl } from "@/lib/media"
+import { soft, sources, type Copies } from "@/lib/picture-sources"
 import { AudioPlayer } from "@/components/ui/AudioPlayer"
 import { BoardPicker } from "@/components/ui/BoardPicker"
 import { Player } from "@/components/ui/Player"
 
-export interface CardAsset extends AssetRef {
+export interface CardAsset extends AssetRef, Copies {
   prompt?: string
 }
 
@@ -45,12 +46,12 @@ export const MediaCard = memo(function MediaCard({ asset, onOpen, onReuse, onEdi
       </figure>
     )
   return (
-    <figure data-kind={asset.kind} className={`group relative overflow-hidden rounded-2xl bg-paper-3 ${fill ? "h-full w-full" : ""}`} style={fill ? undefined : { aspectRatio: ratio }}>
+    <figure data-kind={asset.kind} className={`group relative overflow-hidden rounded-2xl bg-paper-3 ${fill ? "h-full w-full" : ""}`} style={{ ...(fill ? undefined : { aspectRatio: ratio }), ...soft(asset) }}>
       {url &&
         (asset.kind === "image" ? (
           <button type="button" onClick={onOpen} disabled={!onOpen} className="absolute inset-0 focus-visible:-outline-offset-4" aria-label={`View ${asset.prompt ?? asset.name ?? "image"}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url} alt="" loading="lazy" decoding="async" ref={(el) => {
+            <img {...(asset.url === url ? sources(asset, "(max-width: 768px) 92vw, 640px") : { src: url })} alt="" loading="lazy" decoding="async" ref={(el) => {
               if (el?.complete) setLoaded(true)
             }} onLoad={() => setLoaded(true)} data-loaded={loaded || undefined} className={`h-full w-full object-cover ${develop ? "develop" : "arrive"}`} />
           </button>

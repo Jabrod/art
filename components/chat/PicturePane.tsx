@@ -6,6 +6,7 @@ import { Brush, ChevronLeft, ChevronRight, Columns2, Download, Ellipsis, Eraser,
 import { creditLabel, useApp } from "@/lib/app-state"
 import { downloadAsset } from "@/lib/media"
 import { plain } from "@/lib/places"
+import { soft, sources } from "@/lib/picture-sources"
 import { copyLink } from "@/lib/share"
 import { store, type EditRequest, type LibraryAsset } from "@/lib/store"
 import { useViewer } from "@/lib/viewer"
@@ -109,12 +110,12 @@ export function PicturePane({ asset, trail, onShow, onMade }: Props) {
               <div ref={setFrame} className="relative rounded-xl" style={{ width: box.w * scale, height: box.h * scale }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={asset.url}
+                  {...sources(asset, `${Math.round(box.w * scale)}px`)}
                   alt={name}
                   draggable={false}
                   decoding="async"
-                  onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-                  style={asset.tool === "cutout" ? { background: "repeating-conic-gradient(#2a2a31 0 25%, #1d1d23 0 50%) 0 0 / 24px 24px" } : asset.thumb ? { backgroundImage: `url("${asset.thumb}")` } : undefined}
+                  onLoad={(e) => !asset.width && setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+                  style={asset.tool === "cutout" ? { background: "repeating-conic-gradient(#2a2a31 0 25%, #1d1d23 0 50%) 0 0 / 24px 24px" } : soft(asset, true)}
                   className="h-full w-full rounded-[inherit] bg-paper-3 bg-cover"
                 />
                 {comparing && comparable && <Compare before={comparable.url} />}
