@@ -376,7 +376,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   hasDesign.current = inCanva.now !== null
   openRef.current = openArtifact
   const shownArtifact = openArtifact && !webTab && !madeFile && !runningApp && !inTerminal && !inDesign && openArtifact !== PICTURE ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
-  if (shownArtifact && !tabbed.includes(shownArtifact.id)) setTabbed([...tabbed, shownArtifact.id])
+  // whatever is on show has a tab, wherever it was opened from
+  const inTab = shownArtifact?.id ?? (madeFile || runningApp ? openArtifact : null)
+  if (inTab && !tabbed.includes(inTab)) setTabbed([...tabbed, inTab])
   const tabs = inOrder<PanelTab>([
     ...tabbed.flatMap((id): PanelTab[] => {
       if (id === PICTURE) return picture ? [{ id, title: picture.name || plain(picture.prompt) || "Picture", icon: ImageIcon }] : []
