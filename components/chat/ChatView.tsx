@@ -7,12 +7,12 @@
  */
 import { createPortal } from "react-dom"
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AppWindow, ArrowDown, Clapperboard, FileText, Globe, Image as ImageIcon, List, Palette, Pencil, Plus, RefreshCw, SquareTerminal, Upload } from "lucide-react"
+import { AppWindow, ArrowDown, Clapperboard, FileText, Globe, Image as ImageIcon, List, Palette, Pencil, Plus, RefreshCw, RotateCcw, SquareTerminal, Upload } from "lucide-react"
 import { BASE, useApp } from "@/lib/app-state"
 import { artifactsIn, gather, type Artifact } from "@/lib/artifacts"
 import { filesIn } from "@/lib/project"
 import type { AssetRef } from "@/lib/board"
-import { inOrder } from "@/lib/tabs"
+import { CHAT, close as without, corner, join, load, order, pack, paneOf, panes, reset, resize, settle, shown, start, type Dock as Layout } from "@/lib/panes"
 import { addressOf, pageOf, useBrowser } from "@/lib/browse"
 import { useDesign } from "@/lib/design-now"
 import { appsFor } from "@/lib/apps"
@@ -30,10 +30,11 @@ import { plain } from "@/lib/places"
 import { asLibrary, tell } from "@/lib/library"
 import { family, useViewer } from "@/lib/viewer"
 import { ClipComing, useClips } from "./Clips"
+import { ChatName, Dock, useWide } from "./Dock"
 import { Stage } from "@/components/studio/Stage"
 import { AppsDialog } from "./AppsDialog"
 import type { Part } from "@/lib/pick"
-import { ArtifactPanel, type RunState } from "./ArtifactPanel"
+import { ArtifactPanel, type Left, type RunState } from "./ArtifactPanel"
 import { Overview, type Source } from "./Overview"
 import { Toggles, TOP, VIEW_ICON, type PanelTab, type View } from "./PanelBar"
 import { EFFORT } from "@/components/ui/ModelPicker"
@@ -60,6 +61,22 @@ const TERMINAL = "terminal"
 const PICTURE = "picture"
 /** the Canva design this chat works on */
 const DESIGN = "design"
+
+/** how the panes stood last time, in this browser */
+const LAYOUT_KEY = "jabrod-art:layout"
+const keptLayout = () => {
+  try {
+    const width = Number(localStorage.getItem("jabrod-art-width-panel"))
+    return load(localStorage.getItem(LAYOUT_KEY)) ?? (width ? start(1 - width / (window.innerWidth - 264)) : null)
+  } catch {
+    return null
+  }
+}
+const keepLayout = (layout: string) => {
+  try {
+    localStorage.setItem(LAYOUT_KEY, layout)
+  } catch {}
+}
 
 const editsKey = (chatId: string) => `jabrod-art:edits:${chatId}`
 const NONE: Making[] = []
@@ -112,8 +129,13 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   /** artifacts with a tab of their own in the panel */
   const [tabbed, setTabbed] = useState<string[]>([])
-  /** the tabs as the person dragged them */
-  const [tabOrder, setTabOrder] = useState<string[]>([])
+  /** where the chat and the panes beside it stand, and which tabs each has */
+  const [layout, setLayout] = useState<Layout>(() => ({ root: (!compact && keptLayout()) || start(), focus: "" }))
+  const one = !useWide() || Boolean(compact)
+  /** what of itself each tab shows: a project, one of its files */
+  const spots = useRef<Record<string, string>>({})
+  const left = useRef<Record<string, Left>>({})
+  const inFront = (id: string) => openArtifact !== null && (one ? openArtifact === id : panes(layout.root).some((p) => p.at === id))
   const [wantsOverview, setWantsOverview] = useState(() => {
     if (typeof window === "undefined") return false
     try {
@@ -163,7 +185,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   /** the picture open beside the chat; until it is put away, a message is about it */
   const [picture, setPicture] = useState<LibraryAsset | null>(null)
   const [asideId, setAsideId] = useState<string>()
-  const about = picture && openArtifact === PICTURE && picture.id !== asideId && added.features.includes("files") ? picture : null
+  const about = picture && inFront(PICTURE) && picture.id !== asideId && added.features.includes("files") ? picture : null
   const extras = { ...added, onBrowser: canBrowse ? () => showBrowser() : undefined }
   const pickPart = useCallback((p: Part, of: string) => {
     onPart(p, of)
@@ -343,9 +365,7 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
 
   /** What the panel shows: a page of the browser, or an artifact. One that is gone gives way to the newest. */
   const given = useMemo(() => messages.flatMap((m) => m.made ?? []), [messages])
-  const madeFile = openArtifact ? given.find((f) => `file.${f.id}` === openArtifact) : undefined
   const apps = useMemo(() => messages.flatMap((m) => m.app ?? []), [messages])
-  const runningApp = openArtifact ? apps.find((a) => `app.${a.id}` === openArtifact) : undefined
   /** one runs at a time: the last that was started */
   const currentApp = apps.reduce<AppRun | null>((last, a) => (last && last.until > a.until ? last : a), null)?.id
   const [startingApp, setStartingApp] = useState<string | null>(null)
@@ -367,19 +387,18 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       }
     },
   })
-  const webTab = browser.tabs.find((t) => t.id === openArtifact)
   const commands = useMemo(() => messages.flatMap((m) => (m.steps ?? NO_STEPS).filter((s) => s.tool === "run" && s.command).map((s) => (streaming && m.id === messages.at(-1)?.id ? s : ended(s)))), [messages, streaming])
-  const inTerminal = openArtifact === TERMINAL
-  const inPicture = openArtifact === PICTURE && picture !== null
-  const inDesign = openArtifact === DESIGN
-  const inCanva = useDesign(messages, inDesign)
+  const inCanva = useDesign(messages, inFront(DESIGN))
   hasDesign.current = inCanva.now !== null
   openRef.current = openArtifact
-  const shownArtifact = openArtifact && !webTab && !madeFile && !runningApp && !inTerminal && !inDesign && openArtifact !== PICTURE ? (artifacts.find((a) => a.id === openArtifact || (a.files && openArtifact.startsWith(`${a.id}/`))) ?? artifacts.at(-1)) : undefined
+  const isWeb = (id: string) => browser.tabs.some((t) => t.id === id)
+  /** The tab something is in. */
+  const tabOf = (id: string | null) =>
+    !id || id === TERMINAL || id === DESIGN || id === PICTURE || isWeb(id) || given.some((f) => `file.${f.id}` === id) || apps.some((a) => `app.${a.id}` === id) ? id : ((artifacts.find((a) => a.id === id || (a.files && id.startsWith(`${a.id}/`))) ?? artifacts.at(-1))?.id ?? null)
   // whatever is on show has a tab, wherever it was opened from
-  const inTab = shownArtifact?.id ?? (madeFile || runningApp ? openArtifact : null)
-  if (inTab && !tabbed.includes(inTab)) setTabbed([...tabbed, inTab])
-  const tabs = inOrder<PanelTab>([
+  const inTab = tabOf(openArtifact)
+  if (inTab && inTab !== PICTURE && inTab !== DESIGN && !isWeb(inTab) && !tabbed.includes(inTab)) setTabbed([...tabbed, inTab])
+  const tabs: PanelTab[] = [
     ...tabbed.flatMap((id): PanelTab[] => {
       if (id === PICTURE) return picture ? [{ id, title: picture.name || plain(picture.prompt) || "Picture", icon: ImageIcon }] : []
       if (id === DESIGN) return inCanva.now ? [{ id, title: inCanva.version?.title || "Canva", icon: Palette, busy: Boolean(inCanva.now.doing) || inCanva.loading }] : []
@@ -391,7 +410,27 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
       return a ? [{ id, title: a.title, view: a.view ?? "script", busy: !a.complete && streaming }] : f ? [{ id, title: f.name, icon: fileIcon(f.name) }] : []
     }),
     ...browser.tabs.map((t) => ({ id: t.id, title: pageOf(t)?.title || pageOf(t)?.url.replace(/^https:\/\/|\/$/g, "") || "New tab", busy: t.coming !== undefined })),
-  ], tabOrder)
+  ]
+  const kindOf = (id: string) => (id === TERMINAL || id === PICTURE || id === DESIGN ? id : isWeb(id) ? "web" : "work")
+  /** the tab on show, in the pane last used */
+  const current = tabs.find((t) => t.id === inTab)?.id
+  if (current) spots.current[current] = openArtifact!
+  const settled = settle(layout, tabs.map((t) => ({ id: t.id, kind: kindOf(t.id) })), current)
+  if (settled !== layout) setLayout(settled)
+  const drawn = shown(settled.root, (id) => tabs.some((t) => t.id === id))
+  /** the tabs that can be seen */
+  const fronts = !current ? [] : one ? [current] : panes(drawn).map((p) => p.at!)
+  const bring = (id: string) => setOpenArtifact(spots.current[id] ?? id)
+  // pressed again, the tab of a project goes back to what it runs
+  const openTabNow = (id: string) => setOpenArtifact(id === current ? id : (spots.current[id] ?? id))
+  const kept = useRef("")
+  useEffect(() => {
+    if (compact) return
+    const now = pack(layout.root, kindOf)
+    if (kept.current && kept.current !== now) keepLayout(now)
+    kept.current = now
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what a tab is never changes
+  }, [layout.root, compact])
   const keepOverview = (on: boolean) => {
     setWantsOverview(on)
     try {
@@ -399,19 +438,20 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     } catch {}
   }
   const closeTab = (id: string) => {
-    const at = tabs.findIndex((t) => t.id === id)
-    const next = tabs[at + 1] ?? tabs[at - 1]
-    const shown = id === (madeFile || runningApp || inTerminal || inPicture || inDesign ? openArtifact : (webTab?.id ?? shownArtifact?.id))
+    const row = one ? panes(drawn).flatMap((p) => p.tabs) : (paneOf(drawn, id)?.tabs ?? [])
+    const at = row.indexOf(id)
+    const on = id === current
+    const next = row[at + 1] ?? row[at - 1] ?? fronts.find((x) => x !== id)
     const drop = () => {
-      if (shown) setOpenArtifact(next?.id ?? null)
+      if (on) setOpenArtifact(next ? (spots.current[next] ?? next) : null)
       // with the last tab gone, the overview takes its place
-      if (shown && !next) keepOverview(true)
+      if (on && !next) keepOverview(true)
       setTabbed((all) => all.filter((x) => x !== id))
       // opened again, it comes last like any other
-      setTabOrder((all) => all.filter((x) => x !== id))
+      setLayout((l) => ({ ...l, root: without(l.root, id) }))
       browser.close(id)
     }
-    if (shown && !next && window.innerWidth >= 1024 && !compact) morph(drop)
+    if (on && !next && window.innerWidth >= 1024 && !compact) morph(drop)
     else drop()
   }
   // back to where the panel was, or else to the newest thing in it
@@ -447,6 +487,12 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     })
   }
 
+  /** An empty tab of the browser, in the pane that asked for it. */
+  const newTab = (pane?: string) => {
+    const id = openWeb()
+    if (pane) setLayout((l) => ({ root: paneOf(l.root, id) ? join(l.root, id, pane) : l.root, focus: pane }))
+    setOpenArtifact(id)
+  }
   /** Shows something beside the chat, in the tab it has or a new one. */
   const showTab = (id: string) => {
     setSheet(false)
@@ -459,13 +505,14 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     ...apps.map((a) => ({ id: `app.${a.id}`, label: a.name, icon: AppWindow })),
     ...given.filter((f) => lookOf(f.name)).map((f) => ({ id: `file.${f.id}`, label: f.name, icon: fileIcon(f.name) })),
     ...artifacts.filter((a) => a.view).map((a) => ({ id: a.id, label: a.title, icon: VIEW_ICON[a.view!] })),
-  ].slice(-8).reverse().map((v, i) => ({ ...v, apart: i === 0, on: v.id === (shownArtifact?.id ?? openArtifact), open: () => showTab(v.id) }))
+  ].slice(-8).reverse().map((v, i) => ({ ...v, apart: i === 0, on: fronts.includes(v.id), open: () => showTab(v.id) }))
   const views: View[] = [
     { id: "overview", label: "Overview", icon: List, on: sheet || (wantsOverview && !openArtifact), open: toggleOverview },
-    ...(canBrowse ? [{ id: "browser", label: "Browser", icon: Globe, count: browser.tabs.length, on: Boolean(webTab), open: () => (browser.tabs.length ? (setSheet(false), openArtifact || window.innerWidth < 1024 ? setOpenArtifact(browser.tabs.at(-1)!.id) : morph(() => setOpenArtifact(browser.tabs.at(-1)!.id))) : showBrowser()) }] : []),
-    ...(inCanva.now ? [{ id: DESIGN, label: "Canva", icon: Palette, on: inDesign, open: () => showTab(DESIGN) }] : []),
-    ...(commands.length || extras.features.includes("computer") ? [{ id: TERMINAL, label: "Terminal", icon: SquareTerminal, count: commands.length, on: inTerminal, open: () => showTab(TERMINAL) }] : []),
+    ...(canBrowse ? [{ id: "browser", label: "Browser", icon: Globe, count: browser.tabs.length, on: fronts.some(isWeb), open: () => (browser.tabs.length ? (setSheet(false), openArtifact || window.innerWidth < 1024 ? setOpenArtifact(browser.tabs.at(-1)!.id) : morph(() => setOpenArtifact(browser.tabs.at(-1)!.id))) : showBrowser()) }] : []),
+    ...(inCanva.now ? [{ id: DESIGN, label: "Canva", icon: Palette, on: fronts.includes(DESIGN), open: () => showTab(DESIGN) }] : []),
+    ...(commands.length || extras.features.includes("computer") ? [{ id: TERMINAL, label: "Terminal", icon: SquareTerminal, count: commands.length, on: fronts.includes(TERMINAL), open: () => showTab(TERMINAL) }] : []),
     ...outputs,
+    ...(current && !one ? [{ id: "reset", label: "Reset layout", icon: RotateCcw, apart: true, act: true, open: () => morph(() => setLayout((l) => ({ root: reset(l.root), focus: "" }))) }] : []),
   ]
 
   const edit = (id: string, code: string | null) => {
@@ -829,7 +876,9 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
     const pictures = [...sent, ...media.filter((a) => a.kind === "image").map(asLibrary)]
     return { pictures, sentFiles: [...files.values()], media: media.reverse(), sources: [...pages.values()] }
   }, [messages, made])
-  const openId = compact ? panel.shown : openArtifact
+  /** what is drawn beside the chat; inside a board it stays while it slides away */
+  const openId = current ? openArtifact : compact ? panel.shown : null
+  const seenTab = current ?? (openId ? tabs.find((t) => t.id === tabOf(openId))?.id : undefined)
 
   const composer = (
     <Composer
@@ -852,59 +901,82 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
 
   const toggles = (big?: boolean) => <Toggles big={big} views={empty ? undefined : views} panel={Boolean(openArtifact)} onPanel={canPanel ? togglePanel : undefined} />
 
-  const panelEl = openId && (browser.tabs.some((t) => t.id === openId) || madeFile || runningApp || inPicture || (openId === DESIGN && inCanva.now) || openId === TERMINAL || artifacts.length > 0) ? (
-    <ArtifactPanel
-      tabs={tabs}
-      onCloseTab={closeTab}
-      onOrder={setTabOrder}
-      onNew={canBrowse ? () => showBrowser() : undefined}
-      toggles={toggles()}
-      browser={canBrowse ? browser : undefined}
-      onPart={extras.features.includes("files") ? pickPart : undefined}
-      onWeb={(url) => (canBrowse ? showBrowser(url) : window.open(url, "_blank", "noopener"))}
-      made={given.find((f) => `file.${f.id}` === openId)}
-      app={runningApp && appProps(runningApp)}
-      picture={
-        inPicture
-          ? {
-              asset: picture,
-              trail: family(picture, pictures),
-              onShow: setPicture,
-              onMade: (what, a) => {
-                if (chatId) note(chatId, what, [a])
-                setPicture((p) => (p?.id === a.from ? a : p))
-              },
-            }
-          : undefined
-      }
-      design={openId === DESIGN && inCanva.now ? inCanva : undefined}
-      terminal={openId === TERMINAL ? commands : undefined}
-      onRun={onRun}
-      artifacts={artifacts}
-      openId={openId}
-      leaving={panel.leaving}
-      onOpen={setOpenArtifact}
-      onClose={closeArtifact}
-      edits={edits}
-      onEdit={edit}
-      overlay={compact}
-      onFix={(a, error) => {
-        if (window.innerWidth < 1024 || compact) setOpenArtifact(null)
-        const mine = a.files?.filter((f) => edits[f.key] !== undefined) ?? []
-        if (a.files) {
-          const changed = mine.length ? `\n\nI changed these files:\n\n${mine.map((f) => `\`\`\`${f.lang} ${a.folder}/${f.path}\n${edits[f.key]}\n\`\`\``).join("\n\n")}` : ""
-          return compose("chat", `${a.title} fails with this error. Fix it and send the files that change, each one whole:\n\n${error}${changed}`)
+  /** What a tab shows. */
+  const content = (tab: string) => {
+    const app = apps.find((a) => `app.${a.id}` === tab)
+    return (
+      <ArtifactPanel
+        openId={tab === seenTab ? openId! : (spots.current[tab] ?? tab)}
+        left={left.current}
+        browser={canBrowse ? browser : undefined}
+        onPart={extras.features.includes("files") ? pickPart : undefined}
+        onWeb={(url) => (canBrowse ? showBrowser(url) : window.open(url, "_blank", "noopener"))}
+        made={given.find((f) => `file.${f.id}` === tab)}
+        app={app && appProps(app)}
+        picture={
+          tab === PICTURE && picture
+            ? {
+                asset: picture,
+                trail: family(picture, pictures),
+                onShow: setPicture,
+                onMade: (what, a) => {
+                  if (chatId) note(chatId, what, [a])
+                  setPicture((p) => (p?.id === a.from ? a : p))
+                },
+              }
+            : undefined
         }
-        const changed = edits[a.id] !== undefined ? `\n\nThis is the version I'm running:\n\n\`\`\`${a.lang}\n${edits[a.id]}\n\`\`\`` : ""
-        compose("chat", `${a.title} fails with this error. Fix it and send the whole file again:\n\n${error}${changed}`)
+        design={tab === DESIGN ? inCanva : undefined}
+        terminal={tab === TERMINAL ? commands : undefined}
+        onRun={onRun}
+        artifacts={artifacts}
+        onOpen={setOpenArtifact}
+        edits={edits}
+        onEdit={edit}
+        onFix={(a, error) => {
+          if (one) setOpenArtifact(null)
+          const mine = a.files?.filter((f) => edits[f.key] !== undefined) ?? []
+          if (a.files) {
+            const changed = mine.length ? `\n\nI changed these files:\n\n${mine.map((f) => `\`\`\`${f.lang} ${a.folder}/${f.path}\n${edits[f.key]}\n\`\`\``).join("\n\n")}` : ""
+            return compose("chat", `${a.title} fails with this error. Fix it and send the files that change, each one whole:\n\n${error}${changed}`)
+          }
+          const changed = edits[a.id] !== undefined ? `\n\nThis is the version I'm running:\n\n\`\`\`${a.lang}\n${edits[a.id]}\n\`\`\`` : ""
+          compose("chat", `${a.title} fails with this error. Fix it and send the whole file again:\n\n${error}${changed}`)
+        }}
+      />
+    )
+  }
+  const dock = (chat: React.ReactNode) => (
+    <Dock
+      layout={settled}
+      tabs={tabs}
+      at={seenTab}
+      contents={Object.fromEntries((current ? fronts : seenTab ? [seenTab] : []).map((id) => [id, content(id)]))}
+      one={one}
+      sheet={compact}
+      leaving={panel.leaving}
+      header={!empty}
+      toggles={toggles()}
+      onOpen={openTabNow}
+      onCloseTab={closeTab}
+      onClose={closeArtifact}
+      onNew={canBrowse ? newTab : undefined}
+      onOrder={(ids) => setLayout((l) => ({ ...l, root: order(l.root, ids) }))}
+      onMove={(root, id) => {
+        setLayout((l) => ({ root, focus: paneOf(root, id)?.id ?? l.focus }))
+        if (id !== CHAT) bring(id)
       }}
-    />
-  ) : null
+      onResize={(id, ratio) => setLayout((l) => ({ ...l, root: resize(l.root, id, ratio) }))}
+    >
+      {chat}
+    </Dock>
+  )
 
   if (empty && !compact)
     return (
       <div className="relative flex h-full" onClick={followHere} {...drop}>
       {layers}
+      {dock(
       <div className="relative h-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden scroll-thin [scrollbar-width:none]" data-kind={kind}>
         <Stage kind={kind} className="h-[min(74vh,720px)]" />
         <div className="pointer-events-none relative mx-auto max-w-4xl px-4 pb-20 pt-[clamp(140px,30vh,320px)] sm:px-6 [&>*]:pointer-events-auto">
@@ -922,8 +994,8 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
             {models && models.chat.length > 0 && <ModelWall models={models} kind={kind} picked={picked} onKind={(k) => (setKind(k), inputRef.current?.focus(), inputRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }))} onPick={pickFromWall} />}
           </div>
         </div>
-      </div>
-      {panelEl}
+      </div>,
+      )}
       </div>
     )
 
@@ -971,12 +1043,13 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
   return (
     <div className="relative flex h-full" onClick={followHere} {...drop}>
       {layers}
+      {dock(
       <div className="flex min-w-0 flex-1 flex-col">
         {!compact && (
           <header className={`${TOP} max-md:hidden`}>
-            <h1 className="mr-auto min-w-0 truncate pl-1.5 text-[14px] font-medium text-ink">{title}</h1>
+            <ChatName title={title} />
             {/* they move to whatever is beside the chat, so they never leave the corner */}
-            <span className={openArtifact || wantsOverview ? "contents lg:hidden" : "contents"}>{toggles()}</span>
+            <span className={(current ? corner(drawn) !== CHAT : wantsOverview) ? "contents lg:hidden" : "contents"}>{toggles()}</span>
           </header>
         )}
         {!compact && bar && createPortal(toggles(true), bar)}
@@ -1095,10 +1168,10 @@ export function ChatView({ chatId: initialId, boardId, compact, onAddPrompt, onA
           )}
           {composer}
         </div>
-      </div>
+      </div>,
+      )}
       {!compact && wantsOverview && !openArtifact && <div className="contents max-lg:hidden">{overview()}</div>}
       {!compact && drawer.shown && overview(true)}
-      {panelEl}
     </div>
   )
 }

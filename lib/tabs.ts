@@ -1,10 +1,4 @@
-/** The order of the tabs beside a chat, and where one lands that is dragged. */
-
-/** The tabs as the person put them; ones they never moved stay where they came, after those. */
-export function inOrder<T extends { id: string }>(tabs: T[], order: string[]): T[] {
-  const at = new Map(order.map((id, i) => [id, i]))
-  return [...tabs].sort((a, b) => (at.get(a.id) ?? order.length) - (at.get(b.id) ?? order.length))
-}
+/** Where a tab lands that is dragged along its row, and how the others make room. */
 
 export function moved<T>(all: T[], from: number, to: number): T[] {
   const next = [...all]

@@ -1,19 +1,18 @@
 "use client"
 
-/** The space beside a chat where what the assistant built runs, and can be read, edited and saved. */
-import { Resizer } from "@/components/ui/Resizer"
+/** What a tab beside a chat shows: something the assistant built runs there, and can be read, edited and saved. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { FileCode2, Loader2, Maximize2, Minimize2, RotateCw, Wrench } from "lucide-react"
+import { FileCode2, Loader2, RotateCw, Wrench } from "lucide-react"
 import { fileName, previewOf, type Artifact, type Part, type ProjectFile } from "@/lib/artifacts"
 import type { Browser } from "@/lib/browse"
-import { morph, usePresence } from "@/lib/motion"
+import { usePresence } from "@/lib/motion"
 import type { MadeFile } from "@/lib/store"
 import { partFrom, PICK, pickIn, type Part as Picked } from "@/lib/pick"
 import { Segmented } from "@/components/ui/Segmented"
 import { Select } from "@/components/ui/Select"
 import { BrowserPane } from "./BrowserPane"
 import { DesignPane } from "./DesignPane"
-import { More, PickButton, PILL, Tabs, TOOLBAR, TOP, type PanelTab } from "./PanelBar"
+import { More, PickButton, PILL, TOOLBAR } from "./PanelBar"
 import { FileView, SaveFile } from "./Files"
 import { AppView } from "./RunningApp"
 import { PicturePane } from "./PicturePane"
@@ -21,7 +20,6 @@ import { TerminalView, type LogStep } from "./Steps"
 import { DocView, PagesBar, useWidth } from "./Pages"
 import { SlidesView, TableView } from "./Papers"
 import { SaveMenu } from "./SaveMenu"
-import { Close } from "@/components/ui/Close"
 
 export type RunState = "run" | "ok" | "failed"
 
@@ -30,14 +28,8 @@ interface Props {
   /** an artifact, `<project>/<path>` for one of a project's files, a finished file, or a tab of the browser */
   openId: string
   onOpen: (id: string) => void
-  onClose: () => void
-  tabs: PanelTab[]
-  onCloseTab: (id: string) => void
-  onOrder: (ids: string[]) => void
-  /** opens an empty tab of the browser */
-  onNew?: () => void
-  /** the buttons that show and hide it */
-  toggles?: React.ReactNode
+  /** how each artifact was left, for when its tab comes to the front again */
+  left: Record<string, Left>
   /** the person's own edits, by artifact, or by file (`ProjectFile.key`) */
   edits: Record<string, string>
   onEdit: (id: string, code: string | null) => void
@@ -60,9 +52,10 @@ interface Props {
   terminal?: LogStep[]
   /** a link to the web inside a page */
   onWeb?: (url: string) => void
-  /** covers the screen instead of sitting beside the chat */
-  overlay?: boolean
-  leaving?: true
+}
+export interface Left {
+  tab?: "preview" | "code"
+  file?: string
 }
 
 /** Shown as pages, not run. */
@@ -73,10 +66,10 @@ const VIEWS = [
   { value: "code" as const, label: "Code" },
 ]
 
-export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onCloseTab, onOrder, onNew, toggles, edits, onEdit, onFix, onRun, onPart, browser, made, app, picture, design, terminal, onWeb, overlay, leaving }: Props) {
+export function ArtifactPanel({ artifacts, openId, onOpen, left, edits, onEdit, onFix, onRun, onPart, browser, made, app, picture, design, terminal, onWeb }: Props) {
   const a = artifacts.find((x) => x.id === openId || (x.files && openId.startsWith(`${x.id}/`))) ?? artifacts[artifacts.length - 1]
-  const [tab, setTab] = useState<"preview" | "code">("preview")
-  const [full, setFull] = useState(false)
+  const was = a && (left[a.id] ??= {})
+  const [tab, setTab] = useState<"preview" | "code">(was?.tab ?? "preview")
   const [run, setRun] = useState(0)
   /** goes up each time the running preview should print */
   const [prints, setPrints] = useState(0)
@@ -84,94 +77,40 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onClos
   const [picking, setPicking] = useState(false)
   // a project: the file that is open, or the one being written
   const asked = a?.files && openId.startsWith(`${a.id}/`) ? openId.slice(a.id.length + 1) : undefined
-  const looked = useRef<Record<string, string>>({})
-  if (a && asked) looked.current[a.id] = asked
-  const file = a?.files && (a.files.find((f) => f.path === asked) ?? (a.complete ? (a.files.find((f) => f.path === looked.current[a.id]) ?? a.files.find((f) => /(^|\/)App\.\w+$/.test(f.path))) : undefined) ?? a.files.find((f) => f.path === a.last) ?? a.files[0])
+  if (was && asked) was.file = asked
+  const file = a?.files && (a.files.find((f) => f.path === asked) ?? (a.complete ? (a.files.find((f) => f.path === was?.file) ?? a.files.find((f) => /(^|\/)App\.\w+$/.test(f.path))) : undefined) ?? a.files.find((f) => f.path === a.last) ?? a.files[0])
   const key = file ? file.key : (a?.id ?? "")
   const written = file ? file.code : (a?.code ?? "")
   const code = edits[key] ?? written
   const files = useMemo(() => (a?.files ? Object.fromEntries(a.files.map((f) => [f.path, edits[f.key] ?? f.code])) : undefined), [a?.files, edits])
   const shows = Boolean(a?.view && a.complete && (!a.files || a.runs))
   const pick = (t: "preview" | "code") => {
-    if (!a?.files) return setTab(t)
+    if (!a?.files) {
+      if (was) was.tab = t
+      return setTab(t)
+    }
     onOpen(t === "preview" || !file ? a.id : `${a.id}/${file.path}`)
   }
   // the code streams in; the preview opens when it is whole
   const showing = shows ? (a!.files ? (asked ? "code" : "preview") : tab) : "code"
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || (e.target as HTMLElement).tagName === "TEXTAREA") return
-      if (full) morph(() => setFull(false))
-      else onClose()
-    }
-    document.addEventListener("keydown", esc)
-    return () => document.removeEventListener("keydown", esc)
-  }, [full, onClose])
-
   useEffect(() => setPicking(false), [openId, tab])
 
-  const look = `vt-panel flex min-w-0 flex-col bg-paper-2 ${full ? "fixed inset-0 z-[80]" : overlay ? "sheet fixed inset-0 z-[80]" : "max-lg:fixed max-lg:inset-0 max-lg:z-[80] lg:relative lg:w-[clamp(320px,var(--w-panel,54%),calc(100%-340px))] lg:shrink-0 lg:border-l lg:border-[var(--line)]"}`
   const page = browser?.tab(openId)
-  const top = (
-    <div className={TOP}>
-      {!full && !overlay && <Resizer name="panel" label="Panel width" side="left" min={320} onShut={onClose} className="max-lg:hidden" />}
-      <Tabs tabs={tabs} at={page || made || app || picture || design || terminal ? openId : (a?.id ?? "")} onOpen={onOpen} onCloseTab={onCloseTab} onOrder={onOrder} onNew={onNew} />
-      {!overlay && (
-        <button className="icon-btn shrink-0 max-lg:hidden" onClick={() => morph(() => setFull((f) => !f))} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}>
-          {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-        </button>
-      )}
-      {!full && <span className="contents max-lg:hidden">{toggles}</span>}
-      <Close small className={`ml-1 ${full || overlay ? "" : "lg:hidden"}`} label="Close panel" onClick={onClose} />
-    </div>
-  )
-
-  if (page)
-    return (
-      <section aria-label="Browser" data-leaving={leaving} className={look}>
-        {top}
-        <BrowserPane key={page.id} tab={page} onPart={onPart} onNew={(url) => onWeb?.(url)} />
-      </section>
-    )
-  if (design)
-    return (
-      <section aria-label="Canva" data-leaving={leaving} className={look}>
-        {top}
-        <DesignPane design={design} />
-      </section>
-    )
-  if (picture)
-    return (
-      <section aria-label="Picture" data-leaving={leaving} className={look}>
-        {top}
-        <PicturePane key={picture.asset.id} {...picture} />
-      </section>
-    )
-  if (terminal)
-    return (
-      <section aria-label="Terminal" data-leaving={leaving} className={look}>
-        {top}
-        <TerminalView steps={terminal} />
-      </section>
-    )
-  if (app)
-    return (
-      <section aria-label={app.app.name} data-leaving={leaving} className={look}>
-        {top}
-        <AppView key={app.app.id} {...app} />
-      </section>
-    )
+  if (page) return <BrowserPane key={page.id} tab={page} onPart={onPart} onNew={(url) => onWeb?.(url)} />
+  if (design) return <DesignPane design={design} />
+  if (picture) return <PicturePane key={picture.asset.id} {...picture} />
+  if (terminal) return <TerminalView steps={terminal} />
+  if (app) return <AppView key={app.app.id} {...app} />
   if (made)
     return (
-      <section aria-label={made.name} data-leaving={leaving} className={look}>
-        {top}
+      <>
         <div className={TOOLBAR}>
           <div className={`${PILL} justify-center px-3`}><span className="truncate" title={made.name}>{made.name}</span></div>
           <SaveFile file={made} />
         </div>
         <FileView key={made.id} file={made} />
-      </section>
+      </>
     )
   if (!a) return null
 
@@ -183,12 +122,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onClos
 
   const place = file ? `${a.folder}/${file.path}` : fileName(a)
   return (
-    <section
-      aria-label={a.title}
-      data-leaving={leaving}
-      className={look}
-    >
-      {top}
+    <>
       <div className={TOOLBAR}>
         <button type="button" className="icon-btn shrink-0" disabled={showing !== "preview" || PAPERS.includes(a.view)} onClick={() => setRun((r) => r + 1)} aria-label="Run again" title="Run again">
           <RotateCw className="size-4" />
@@ -249,7 +183,7 @@ export function ArtifactPanel({ artifacts, openId, onOpen, onClose, tabs, onClos
         </div>
         </div>
       )}
-    </section>
+    </>
   )
 }
 

@@ -1,16 +1,8 @@
 import { expect, test } from "vitest"
-import { inOrder, landing, moved, shifts } from "@/lib/tabs"
+import { landing, moved, shifts } from "@/lib/tabs"
 
-const ids = (...all: string[]) => all.map((id) => ({ id }))
 /** four of 100 with 4 between them */
 const row = [0, 104, 208, 312].map((left) => ({ left, width: 100 }))
-
-test("tabs stand as they were put, and new ones come last", () => {
-  expect(inOrder(ids("a", "b", "c"), [])).toEqual(ids("a", "b", "c"))
-  expect(inOrder(ids("a", "b", "c", "d"), ["c", "a", "b"])).toEqual(ids("c", "a", "b", "d"))
-  // one that was closed leaves no gap
-  expect(inOrder(ids("a", "c"), ["c", "gone", "a"])).toEqual(ids("c", "a"))
-})
 
 test("a tab moves and the others keep their order", () => {
   expect(moved(["a", "b", "c", "d"], 0, 2)).toEqual(["b", "c", "a", "d"])

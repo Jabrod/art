@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { AppWindow, Check, Copy, Ellipsis, FileText, FolderCode, Globe, List, Loader2, PanelRight, Plus, Presentation, Shapes, SquareDashedMousePointer, SquareTerminal, Table2, Undo2, X } from "lucide-react"
 import type { ArtifactView } from "@/lib/artifacts"
 import { usePresence } from "@/lib/motion"
-import { useTabDrag } from "./useTabDrag"
+import { useTabDrag, type Out } from "./useTabDrag"
 
 /** the top row of the chat, its panel and its overview, level with the sidebar's */
 export const TOP = "flex h-13 shrink-0 items-center gap-1 border-b border-[var(--line)] px-2.5"
@@ -23,9 +23,25 @@ export interface PanelTab {
   busy?: boolean
 }
 
-export function Tabs({ tabs, at, onOpen, onCloseTab, onOrder, onNew }: { tabs: PanelTab[]; at: string; onOpen: (id: string) => void; onCloseTab: (id: string) => void; onOrder: (ids: string[]) => void; onNew?: () => void }) {
+export const iconOf = (t: PanelTab) => t.icon ?? (t.view ? VIEW_ICON[t.view] : Globe)
+
+interface TabsProps {
+  tabs: PanelTab[]
+  at: string
+  /** its pane is the one last used */
+  used?: boolean
+  onOpen: (id: string) => void
+  onCloseTab: (id: string) => void
+  onOrder: (ids: string[]) => void
+  onNew?: () => void
+  /** takes a tab that is dragged out of the row */
+  out?: Out
+  onMenu?: (id: string, x: number, y: number) => void
+}
+
+export function Tabs({ tabs, at, used = true, onOpen, onCloseTab, onOrder, onNew, out, onMenu }: TabsProps) {
   const row = useRef<HTMLDivElement>(null)
-  const { onPointerDown, nudge } = useTabDrag(row, tabs.map((t) => t.id), onOrder)
+  const { onPointerDown, nudge } = useTabDrag(row, tabs.map((t) => t.id), onOrder, out)
   useEffect(() => {
     row.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" })
   }, [at, tabs.length])
@@ -37,6 +53,11 @@ export function Tabs({ tabs, at, onOpen, onCloseTab, onOrder, onNew }: { tabs: P
         aria-label="Open"
         className="relative flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
         onKeyDown={(e) => {
+          if (onMenu && (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))) {
+            e.preventDefault()
+            const r = (e.target as Element).getBoundingClientRect()
+            return onMenu(at, r.left, r.bottom + 6)
+          }
           const by = ({ ArrowRight: 1, ArrowLeft: -1 } as const)[e.key as "ArrowRight"]
           if (!by) return
           e.preventDefault()
@@ -50,11 +71,11 @@ export function Tabs({ tabs, at, onOpen, onCloseTab, onOrder, onNew }: { tabs: P
         }}
       >
         {tabs.map((t) => {
-          const Icon = t.icon ?? (t.view ? VIEW_ICON[t.view] : Globe)
+          const Icon = iconOf(t)
           const on = t.id === at
           return (
-            <div key={t.id} onPointerDown={onPointerDown} className={`tab group/tab relative flex h-8 w-44 min-w-24 shrink items-center rounded-lg transition-colors ${on ? "bg-ink/[0.13] text-ink" : "text-ink/70 hover:bg-ink/[0.07] hover:text-ink"}`} onAuxClick={(e) => e.button === 1 && onCloseTab(t.id)}>
-              <button type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} title={t.title} aria-keyshortcuts="Control+Shift+ArrowLeft Control+Shift+ArrowRight" onClick={() => onOpen(t.id)} className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2.5 text-left text-[13px] focus-visible:-outline-offset-2 ${on ? "pr-8" : "pr-2.5 group-focus-within/tab:pr-8 group-hover/tab:pr-8 pointer-coarse:pr-8"}`}>
+            <div key={t.id} data-id={t.id} onPointerDown={onPointerDown} onContextMenu={onMenu && ((e) => (e.preventDefault(), onMenu(t.id, e.clientX, e.clientY)))} className={`tab group/tab relative flex h-8 w-44 min-w-24 shrink items-center rounded-lg transition-colors ${on ? `${used ? "bg-ink/[0.13]" : "bg-ink/[0.07]"} text-ink` : "text-ink/70 hover:bg-ink/[0.07] hover:text-ink"}`} onAuxClick={(e) => e.button === 1 && onCloseTab(t.id)}>
+              <button type="button" role="tab" aria-selected={on} aria-haspopup={onMenu && "menu"} tabIndex={on ? 0 : -1} title={t.title} aria-keyshortcuts="Control+Shift+ArrowLeft Control+Shift+ArrowRight" onClick={() => onOpen(t.id)} className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2.5 text-left text-[13px] focus-visible:-outline-offset-2 ${on ? "pr-8" : "pr-2.5 group-focus-within/tab:pr-8 group-hover/tab:pr-8 pointer-coarse:pr-8"}`}>
                 {t.busy ? <Loader2 className="size-3.5 shrink-0 animate-spin" /> : <Icon className="size-3.5 shrink-0" />}
                 <span className="truncate">{t.title}</span>
               </button>
@@ -83,6 +104,8 @@ export interface View {
   on?: boolean
   /** starts a new group */
   apart?: boolean
+  /** something to do, not to show */
+  act?: boolean
   open: () => void
 }
 
@@ -112,8 +135,8 @@ export function Toggles({ views, panel, onPanel, big }: { views?: View[]; panel:
                 <div key={v.id} role="none" className={v.apart ? "mt-1.5 border-t border-[var(--line)] pt-1.5" : ""}>
                   <button
                     type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={Boolean(v.on)}
+                    role={v.act ? "menuitem" : "menuitemcheckbox"}
+                    aria-checked={v.act ? undefined : Boolean(v.on)}
                     className="menu-item"
                     title={v.label}
                     onClick={() => {
